@@ -9,6 +9,8 @@ import { t, setLang, getLang, dayLabel, wmoKey, type Lang } from './i18n';
 import { prayerTimes, hijriMonth } from './prayer';
 import { tick, setSky, tempCurve, rangeBar, pullToRefresh, onSwipe, share } from './ux';
 import { renderVigilance } from './vigilance';
+import { App } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 
 type City = { name: string; lat: number; lon: number; region?: string; gps?: boolean; alert?: boolean };
 type Hour = { time: string; temp: number; feels: number; tmin: number; tmax: number; humidity: number; precip: number; prob: number; code: number; wind: number; gust: number; dir: number; spread: number };
@@ -582,7 +584,40 @@ pullToRefresh(async () => {
 });
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-if ('serviceWorker' in navigator && !NATIVE) navigator.serviceWorker.register('/sw.js');
+// ---------- Mises à jour ----------
+function updateBanner(text: string, btn: string, onGo: () => void, onLater?: () => void) {
+  let el = document.getElementById('upd');
+  if (!el) { el = document.createElement('div'); el.id = 'upd'; el.className = 'upd'; document.body.appendChild(el); }
+  el.innerHTML = `<span>⬆️ ${esc(text)}</span><span><button class="later">${t('upd_later')}</button><button class="go">${btn}</button></span>`;
+  el.querySelector<HTMLButtonElement>('.go')!.onclick = () => { el!.remove(); onGo(); };
+  el.querySelector<HTMLButtonElement>('.later')!.onclick = () => { el!.remove(); onLater?.(); };
+}
+
+/** Appli Android : compare son numéro de build à la dernière version publiée. */
+async function checkApkUpdate() {
+  if (Capacitor.getPlatform() !== 'android') return;
+  try {
+    const info = await App.getInfo();
+    const v = await api<{ code: number; name: string; apk: string | null }>('/api/version');
+    const mine = parseInt(info.build, 10) || 0;
+    if (!v.apk || v.code <= mine || (await get('upd_skip')) === String(v.code)) return;
+    updateBanner(t('upd_title', { v: v.name }), t('upd_btn'),
+      () => Browser.open({ url: v.apk! }),
+      () => set('upd_skip', String(v.code)));
+  } catch { /* hors ligne */ }
+}
+
+if ('serviceWorker' in navigator && !NATIVE) {
+  navigator.serviceWorker.register('/sw.js').then((reg) => {
+    setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+  });
+  let hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) updateBanner(t('upd_web'), t('upd_reload'), () => location.reload());
+    hadController = true;
+  });
+}
+if (NATIVE) App.addListener('resume', () => { checkApkUpdate(); });
 
 load().then(async () => {
   document.querySelectorAll('#langs button').forEach((x) => x.classList.toggle('on', (x as HTMLElement).dataset.lang === getLang()));
@@ -590,4 +625,5 @@ load().then(async () => {
   await set('gps_asked', '1');
   refresh();
   locate(first);
+  checkApkUpdate();
 });

@@ -32,6 +32,7 @@ const fr = {
   w_clear: 'Ciel dégagé', w_few: 'Peu nuageux', w_partly: 'Partiellement nuageux', w_overcast: 'Couvert', w_fog: 'Brouillard', w_drizzle: 'Bruine', w_rain: 'Pluie',
   w_heavyrain: 'Forte pluie', w_freezing: 'Pluie verglaçante', w_snow: 'Neige', w_heavysnow: 'Forte neige', w_showers: 'Averses', w_storm: 'Orage', w_hail: 'Orage avec grêle',
   tab_vig: 'Vigilance', v_note: 'Vigilance calculée par DZ Météo (7 modèles, 72 h) · mise à jour {h}. Pour les consignes officielles, suivez l’ONM.', v_none: 'Aucune vigilance en cours en Algérie.', v_none_one: 'Pas de vigilance.', share: 'Partager', copied: 'Copié dans le presse-papiers',
+  upd_title: 'Mise à jour disponible ({v})', upd_btn: 'Installer', upd_later: 'Plus tard', upd_web: 'Nouvelle version de DZ Météo', upd_reload: 'Recharger',
   min_ago: 'il y a {v} min',
 };
 type Dict = typeof fr;
@@ -67,6 +68,7 @@ const ar: Dict = {
   w_clear: 'صحو', w_few: 'قليل السحب', w_partly: 'غائم جزئياً', w_overcast: 'غائم', w_fog: 'ضباب', w_drizzle: 'رذاذ', w_rain: 'مطر',
   w_heavyrain: 'مطر غزير', w_freezing: 'مطر متجمد', w_snow: 'ثلج', w_heavysnow: 'ثلج كثيف', w_showers: 'زخات', w_storm: 'عاصفة رعدية', w_hail: 'عاصفة مع برد',
   tab_vig: 'اليقظة', v_note: 'يقظة محسوبة من DZ Météo (7 نماذج، 72 ساعة) · تحديث {h}. للتعليمات الرسمية تابع الديوان الوطني للأرصاد الجوية.', v_none: 'لا توجد يقظة حالياً في الجزائر.', v_none_one: 'لا يقظة.', share: 'مشاركة', copied: 'تم النسخ',
+  upd_title: 'تحديث متوفر ({v})', upd_btn: 'تثبيت', upd_later: 'لاحقاً', upd_web: 'إصدار جديد من DZ Météo', upd_reload: 'إعادة التحميل',
   min_ago: 'منذ {v} د',
 };
 
@@ -101,6 +103,7 @@ const kab: Dict = {
   w_clear: 'Igenni yeṣfa', w_few: 'Kra n yisigna', w_partly: 'Isigna s wazgen', w_overcast: 'Isigna', w_fog: 'Tagut', w_drizzle: 'Ageffur afessas', w_rain: 'Ageffur',
   w_heavyrain: 'Ageffur aṭas', w_freezing: 'Ageffur d ugris', w_snow: 'Adfel', w_heavysnow: 'Adfel aṭas', w_showers: 'Ageffur s tikkal', w_storm: 'Ajajiḥ', w_hail: 'Ajajiḥ d ubruri',
   tab_vig: 'Aɣtal', v_note: 'Aɣtal yettwaḥseb sɣur DZ Météo (7 n yimudam, 72 isr.) · aleqqem {h}. I yiwellihen unṣiben, ḍfer ONM.', v_none: 'Ulac aɣtal tura di Lezzayer.', v_none_one: 'Ulac aɣtal.', share: 'Bḍu', copied: 'Yettwanɣel',
+  upd_title: 'Aleqqem yella ({v})', upd_btn: 'Sebded', upd_later: 'Ticki', upd_web: 'Lqem amaynut n DZ Météo', upd_reload: 'Ales asali',
   min_ago: '{v} n tesdidin aya',
 };
 

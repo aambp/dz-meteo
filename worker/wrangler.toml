@@ -7,7 +7,7 @@ compatibility_date = "2026-12-01"
 directory = "../app/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
+run_worker_first = ["/api/*", "/dz-meteo.apk"]
 
 [[d1_databases]]
 binding = "DB"
@@ -19,3 +19,8 @@ crons = ["7 * * * *"]
 
 
 routes = [{ pattern = "meteo.amn-conseil.fr", custom_domain = true }]
+
+# APK Android publié par la CI (téléchargement public + vérification de mise à jour)
+[[r2_buckets]]
+binding = "APK"
+bucket_name = "dz-meteo-apk"

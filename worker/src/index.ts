@@ -5,6 +5,7 @@ export interface Env {
   DB: D1Database;
   ASSETS?: Fetcher;
   FCM_SERVICE_ACCOUNT?: string;
+  APK?: R2Bucket;
 }
 
 import { register, unregister, runAlerts, vapid } from './push';
@@ -218,6 +219,15 @@ export default {
       if (url.pathname === '/api/push/key') return json({ publicKey: (await vapid(env)).publicKey, fcm: !!env.FCM_SERVICE_ACCOUNT }, 200, 3600);
       if (url.pathname === '/api/push/register' && req.method === 'POST') return json(await register(env, await req.json()), 200, 0);
       if (url.pathname.startsWith('/api/push/') && req.method === 'DELETE') { await unregister(env, url.pathname.split('/').pop()!); return json({ ok: true }, 200, 0); }
+      if (url.pathname === '/api/version') {
+        const o = await env.APK?.get('version.json');
+        return json(o ? await o.json() : { code: 0, name: '0', apk: null }, 200, 300);
+      }
+      if (url.pathname === '/dz-meteo.apk') {
+        const o = await env.APK?.get('dz-meteo.apk');
+        if (!o) return new Response('APK pas encore publié', { status: 404 });
+        return new Response(o.body, { headers: { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': 'attachment; filename="dz-meteo.apk"', 'Cache-Control': 'no-cache' } });
+      }
       if (url.pathname === '/api/map') return json(await mapData(), 200, 1800);
       if (url.pathname === '/api/vigilance') {
         let { results } = await env.DB.prepare('SELECT code, level, alerts, updated FROM vigilance').all<{ code: string; level: string; alerts: string; updated: number }>();

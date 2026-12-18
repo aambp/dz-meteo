@@ -139,3 +139,6 @@ header, nav.cities, main, .card { position: relative; z-index: 1; }
 .chip, .seg button, .tabs button, .d, .icon-btn, .wide { transition: transform .12s ease, background .2s; }
 .chip:active, .seg button:active, .tabs button:active, .d:active, .icon-btn:active, .wide:active { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) { #fx, .card { animation: none !important; } }
+.upd { position: fixed; left: 12px; right: 12px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 2500; background: #fff; color: #15254a; border-radius: 16px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; box-shadow: 0 6px 24px #0008; animation: fadein .3s ease both; font-size: 14px; }
+.upd button { border: 0; border-radius: 12px; padding: 8px 12px; font-weight: 600; margin-inline-start: 6px; }
+.upd .go { background: var(--teal); color: #fff; } .upd .later { background: #e8edf7; color: #15254a; }

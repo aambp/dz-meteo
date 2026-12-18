@@ -35,6 +35,25 @@ jobs:
         working-directory: app
         env:
           VITE_API_URL: ${{ vars.API_URL || 'https://meteo.amn-conseil.fr' }}
+      # Clé de signature stable (sinon chaque APK exige de désinstaller l'ancien) :
+      # secret ANDROID_DEBUG_KEYSTORE_B64 si présent, sinon clé gardée dans le cache GitHub.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: dz-meteo-debug-keystore-v1
+      - name: Clé de signature
+        env:
+          KS: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > ~/.android/debug.keystore
+          elif [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+      - name: Version
+        run: |
+          echo "VERSION_CODE=${{ github.run_number }}" >> $GITHUB_ENV
+          echo "VERSION_NAME=$(node -p "require('./app/package.json').version").${{ github.run_number }}" >> $GITHUB_ENV
       - run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
         working-directory: app/android
       - uses: actions/upload-artifact@v4
@@ -49,4 +68,16 @@ jobs:
           body: APK Android à installer sur le téléphone.
           files: dz-meteo.apk
           make_latest: true
+      # Publication sur meteo.amn-conseil.fr/dz-meteo.apk + annonce de la mise à jour dans l'appli
+      - name: Publier sur Cloudflare R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
+        working-directory: worker
+        run: |
+          npm ci || npm install
+          echo "{\"code\":$VERSION_CODE,\"name\":\"$VERSION_NAME\",\"apk\":\"https://meteo.amn-conseil.fr/dz-meteo.apk\",\"date\":\"$(date -u +%FT%TZ)\"}" > version.json
+          npx wrangler r2 object put dz-meteo-apk/dz-meteo.apk --file ../dz-meteo.apk --content-type application/vnd.android.package-archive --remote
+          npx wrangler r2 object put dz-meteo-apk/version.json --file version.json --content-type application/json --remote
 # Le Worker est déployé par Cloudflare Workers Builds à chaque push sur main.
