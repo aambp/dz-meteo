@@ -1,5 +1,5 @@
 // DZ Météo — API + vérification des modèles (Cloudflare Worker)
-import { MODELS, VARS, OMResponse, blendHourly, dailyFromHourly, perModel, weightsFromScores, MODEL_LABEL } from './blend';
+import { MODELS, VARS, OMResponse, blendHourly, dailyFromHourly, perModel, weightsFromScores, computeAlerts, MODEL_LABEL } from './blend';
 
 export interface Env {
   DB: D1Database;
@@ -53,9 +53,9 @@ function km(aLat: number, aLon: number, bLat: number, bLon: number) {
 
 /** Poids issus de la station de référence la plus proche (≤ 80 km), sinon égaux. */
 async function weightsFor(env: Env, lat: number, lon: number) {
-  const { results: stations } = await env.DB.prepare('SELECT icao, name, lat, lon FROM station').all<{ icao: string; name: string; lat: number; lon: number }>();
+  const { results: stations } = await env.DB.prepare('SELECT icao, name, lat, lon FROM station WHERE lat <> 0').all<{ icao: string; name: string; lat: number; lon: number }>();
   const near = stations.map((s) => ({ ...s, d: km(lat, lon, s.lat, s.lon) })).sort((a, b) => a.d - b.d)[0];
-  if (!near || near.d > 80) return { station: null, weights: weightsFromScores([]) };
+  if (!near || near.d > 150) return { station: null, weights: weightsFromScores([]) };
   const { results } = await env.DB.prepare('SELECT model, mae, n FROM score WHERE icao = ?').bind(near.icao).all<{ model: string; mae: number; n: number }>();
   return { station: { icao: near.icao, name: near.name, km: Math.round(near.d) }, weights: weightsFromScores(results) };
 }
@@ -72,9 +72,10 @@ async function forecast(env: Env, lat: number, lon: number) {
     reference: station,
     weights: Object.fromEntries(Object.entries(weights).map(([m, w]) => [MODEL_LABEL[m as keyof typeof MODEL_LABEL], w])),
     current: hours[idx],
-    hourly: hours.slice(idx, idx + 48),
+    hourly: hours.slice(idx),
     daily: dailyFromHourly(hours).slice(0, 7),
     models: perModel(om, idx, weights),
+    alerts: computeAlerts(om, weights, idx),
     generated: new Date().toISOString(),
   };
 }
@@ -83,17 +84,18 @@ async function forecast(env: Env, lat: number, lon: number) {
 
 async function verify(env: Env) {
   const { results: stations } = await env.DB.prepare('SELECT icao, lat, lon FROM station').all<{ icao: string; lat: number; lon: number }>();
+  const located = stations.filter((s) => s.lat !== 0);
   const nowS = Math.floor(Date.now() / 1000);
   const stmts: D1PreparedStatement[] = [];
 
   // 1) prévisions à ~24 h d'échéance (on garde la dernière émise avec lead ≥ 24 h)
-  for (const s of stations) {
+  for (const s of located) {
     const om = await fetchJson<OMResponse>(omUrl(s.lat, s.lon, 3, true), 600).catch(() => null);
     if (!om) continue;
     const times = om.hourly.time as unknown as number[];
     times.forEach((ts, i) => {
       const lead = Math.round((ts - nowS) / 3600);
-      if (lead < 24 || lead > 48) return;
+      if (lead !== 24) return; // une échéance par passage horaire
       for (const m of MODELS) {
         const t = (om.hourly[`temperature_2m_${m}`] as (number | null)[] | undefined)?.[i];
         const p = (om.hourly[`precipitation_${m}`] as (number | null)[] | undefined)?.[i];
@@ -105,8 +107,13 @@ async function verify(env: Env) {
 
   // 2) observations METAR
   const ids = stations.map((s) => s.icao).join(',');
-  const metars = await fetchJson<{ icaoId: string; obsTime: number; temp: number | null }[]>(`${METAR}?ids=${ids}&format=json&hours=3`, 300).catch(() => []);
+  const metars = await fetchJson<{ icaoId: string; obsTime: number; temp: number | null; lat?: number; lon?: number; name?: string }[]>(`${METAR}?ids=${ids}&format=json&hours=3`, 300).catch(() => []);
   for (const m of metars) {
+    const st = stations.find((s) => s.icao === m.icaoId);
+    if (st && st.lat === 0 && m.lat && m.lon) {
+      st.lat = m.lat; st.lon = m.lon;
+      stmts.push(env.DB.prepare('UPDATE station SET lat = ?, lon = ?, name = COALESCE(?, name) WHERE icao = ?').bind(m.lat, m.lon, m.name?.split(',')[0] ?? null, m.icaoId));
+    }
     if (m.temp === null || m.temp === undefined) continue;
     const ts = Math.round(m.obsTime / 3600) * 3600;
     stmts.push(env.DB.prepare('INSERT OR REPLACE INTO obs (icao, ts, temp) VALUES (?,?,?)').bind(m.icaoId, ts, m.temp));
@@ -139,7 +146,7 @@ export default {
         const f = await forecast(env, lat, lon);
         if (url.pathname === '/api/widget') {
           const d = f.daily[0];
-          return json({ temp: f.current.temp, code: f.current.code, prob: f.current.prob, tmin: d?.tmin, tmax: d?.tmax, wind: f.current.wind, updated: f.generated });
+          return json({ temp: f.current.temp, code: f.current.code, prob: f.current.prob, tmin: d?.tmin, tmax: d?.tmax, wind: f.current.wind, time: f.current.time, alerts: f.alerts, updated: f.generated });
         }
         return json(f);
       }
@@ -152,6 +159,15 @@ export default {
         const g = await fetchJson<{ results?: { name: string; latitude: number; longitude: number; admin1?: string; admin2?: string; country_code: string }[] }>(
           `${GEO}?name=${encodeURIComponent(q)}&count=10&language=fr&countryCode=DZ`, 86400);
         return json({ results: [...local, ...(g.results ?? []).map((r) => ({ name: r.name, lat: r.latitude, lon: r.longitude, region: [r.admin2, r.admin1].filter(Boolean).join(', ') }))] }, 200, 86400);
+      }
+      if (url.pathname === '/api/reverse') {
+        const lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: 'lat/lon requis' }, 400, 0);
+        const r = await fetchJson<{ city?: string; locality?: string; principalSubdivision?: string; countryCode?: string }>(
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&localityLanguage=fr`, 86400).catch(() => ({} as any));
+        const near = LOCAL_PLACES.map((p) => ({ p, d: km(lat, lon, p.lat, p.lon) })).sort((a, b) => a.d - b.d)[0];
+        const name = near && near.d < 4 ? near.p.name : r.locality || r.city || 'Ma position';
+        return json({ name, region: r.principalSubdivision ?? '', country: r.countryCode ?? '' }, 200, 86400);
       }
       if (url.pathname === '/api/scores') {
         const { results } = await env.DB.prepare('SELECT icao, model, ROUND(mae,2) AS mae, n, updated FROM score ORDER BY icao, mae').all();

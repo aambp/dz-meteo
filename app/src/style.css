@@ -26,8 +26,9 @@ body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; 
 .hourly { display: flex; overflow-x: auto; gap: 4px; scrollbar-width: none; }
 .h { flex: none; width: 52px; text-align: center; }
 .h .e { font-size: 22px; } .h .b { font-weight: 600; } .p { font-size: 12px; color: var(--muted); min-height: 16px; } .p.wet { color: var(--wet); }
-.d { display: grid; grid-template-columns: 1fr 34px 44px 74px 12px; align-items: center; gap: 6px; padding: 7px 0; border-top: 1px solid #253a66; }
+.d { width: 100%; background: none; color: inherit; font: inherit; border: 0; text-align: left; cursor: pointer; display: grid; grid-template-columns: 1fr 34px 44px 74px 12px; align-items: center; gap: 6px; padding: 7px 0; border-top: 1px solid #253a66; }
 .d:first-child { border-top: 0; }
+.d.open { background: #22386a; border-radius: 10px; }
 .dn { text-transform: capitalize; } .d .e { font-size: 22px; text-align: center; } .mm { text-align: right; font-weight: 600; }
 .dot { width: 8px; height: 8px; border-radius: 50%; padding: 0; margin: 0; }
 .m { display: grid; grid-template-columns: 150px 1fr 84px; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
@@ -42,3 +43,15 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 .search-box ul { list-style: none; padding: 0; margin: 10px 0; max-height: 50vh; overflow: auto; }
 .search-box li { padding: 10px 6px; border-top: 1px solid #253a66; cursor: pointer; }
 .link { background: none; border: 0; color: var(--teal); padding: 10px 0; font-size: 15px; }
+
+.actions { display: flex; gap: 8px; }
+.icon-btn.ghost { background: var(--card); font-size: 17px; }
+#alerts { margin: 0 12px; }
+.alert { border-radius: 14px; padding: 10px 12px; margin: 8px 0; color: #1b1b1b; }
+.alert .lv { font-size: 12px; text-transform: uppercase; opacity: .75; margin-left: 4px; }
+.lvl-jaune { background: #ffd84d; } .lvl-orange { background: #ff9a3c; } .lvl-rouge { background: #ff5a5a; color: #fff; }
+.dd { padding: 8px 0 12px; }
+.ddsum { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; color: var(--muted); }
+.ddt { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ddt td { padding: 5px 4px; border-top: 1px solid #253a66; }
+.ddt td:nth-child(3) { font-weight: 600; }

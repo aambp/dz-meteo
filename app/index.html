@@ -12,15 +12,16 @@
 <body>
   <header class="top">
     <div class="brand"><img src="/icon.svg" alt="" width="28" height="28" /> DZ Météo</div>
-    <button id="btn-search" class="icon-btn" aria-label="Ajouter une ville">＋</button>
+    <div class="actions"><button id="btn-notif" class="icon-btn ghost" aria-label="Alertes">🔔</button><button id="btn-search" class="icon-btn" aria-label="Ajouter une ville">＋</button></div>
   </header>
 
   <nav id="cities" class="cities"></nav>
 
   <main id="main">
+    <div id="alerts"></div>
     <section class="card now" id="now"><div class="loading">Chargement…</div></section>
     <section class="card"><h2>48 prochaines heures</h2><div id="hourly" class="hourly"></div></section>
-    <section class="card"><h2>7 jours</h2><div id="daily"></div></section>
+    <section class="card"><h2>7 jours <span class="muted small">· touchez un jour pour le détail</span></h2><div id="daily"></div></section>
     <section class="card"><h2>Ce que disent les modèles</h2><div id="models"></div><p id="ref" class="muted small"></p></section>
   </main>
 

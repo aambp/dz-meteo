@@ -31,6 +31,7 @@ export const VARS = [
   'wind_gusts_10m',
   'wind_direction_10m',
   'cloud_cover',
+  'snowfall',
 ] as const;
 type Var = (typeof VARS)[number];
 
@@ -177,4 +178,88 @@ export function perModel(om: OMResponse, i: number, w: Weights) {
     const p = (om.hourly[`precipitation_${m}`] as (number | null)[] | undefined)?.[i] ?? null;
     return { model: m, label: MODEL_LABEL[m], temp: r1(t), precip: r1(p), weight: w[m] ?? 0 };
   }).filter((x) => x.temp !== null);
+}
+
+// ---------- Alertes ----------
+
+export type AlertType = 'neige' | 'orage' | 'pluie' | 'vent' | 'canicule' | 'gel';
+export interface Alert {
+  id: string; type: AlertType; level: 'jaune' | 'orange' | 'rouge';
+  title: string; message: string; start: string; end: string; prob: number;
+}
+
+const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86]);
+const num = (om: OMResponse, v: string, m: Model, i: number) => {
+  const x = (om.hourly[`${v}_${m}`] as (number | null)[] | undefined)?.[i];
+  return x === null || x === undefined ? null : x;
+};
+
+const RULES: { type: AlertType; min: number; test: (om: OMResponse, m: Model, i: number) => boolean | null }[] = [
+  { type: 'neige', min: 0.35, test: (om, m, i) => { const c = num(om, 'weather_code', m, i), s = num(om, 'snowfall', m, i); return c === null && s === null ? null : SNOW_CODES.has(c ?? -1) || (s ?? 0) >= 0.2; } },
+  { type: 'orage', min: 0.4, test: (om, m, i) => { const c = num(om, 'weather_code', m, i); return c === null ? null : c >= 95; } },
+  { type: 'pluie', min: 0.4, test: (om, m, i) => { const p = num(om, 'precipitation', m, i); return p === null ? null : p >= 7; } },
+  { type: 'vent', min: 0.4, test: (om, m, i) => { const g = num(om, 'wind_gusts_10m', m, i); return g === null ? null : g >= 70; } },
+  { type: 'canicule', min: 0.5, test: (om, m, i) => { const t = num(om, 'temperature_2m', m, i); return t === null ? null : t >= 42; } },
+  { type: 'gel', min: 0.5, test: (om, m, i) => { const t = num(om, 'temperature_2m', m, i); return t === null ? null : t <= -3; } },
+];
+
+const TITLE: Record<AlertType, string> = {
+  neige: '❄️ Neige attendue', orage: '⛈️ Orages', pluie: '🌧️ Fortes pluies',
+  vent: '💨 Rafales violentes', canicule: '🔥 Fortes chaleurs', gel: '🧊 Gel',
+};
+
+const fmt = (iso: string) => {
+  const d = new Date(iso + ':00Z');
+  const j = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'][d.getUTCDay()];
+  return `${j} ${d.getUTCDate()} à ${iso.slice(11, 13)}h`;
+};
+
+/** Phénomènes sur les `hours` prochaines heures à partir de l'index `from`. */
+export function computeAlerts(om: OMResponse, w: Weights, from: number, hours = 72): Alert[] {
+  const times = om.hourly.time as string[];
+  const to = Math.min(times.length, from + hours);
+  const out: Alert[] = [];
+  for (const r of RULES) {
+    let start = -1, end = -1, peak = 0, snowTotal = 0, gustMax = 0, rainMax = 0, tExt: number | null = null;
+    for (let i = from; i < to; i++) {
+      let yes = 0, all = 0;
+      for (const m of MODELS) {
+        const t = r.test(om, m, i);
+        if (t === null) continue;
+        const k = w[m] ?? 0; all += k; if (t) yes += k;
+      }
+      const p = all ? yes / all : 0;
+      if (p >= r.min) {
+        if (start < 0) start = i;
+        end = i; peak = Math.max(peak, p);
+        const vals = (v: string) => MODELS.map((m) => num(om, v, m, i)).filter((x): x is number => x !== null);
+        snowTotal += wavg(om, 'snowfall', w, i);
+        gustMax = Math.max(gustMax, ...vals('wind_gusts_10m'));
+        rainMax = Math.max(rainMax, wavg(om, 'precipitation', w, i));
+        const tt = vals('temperature_2m');
+        if (tt.length) tExt = r.type === 'gel' ? Math.min(tExt ?? 99, ...tt) : Math.max(tExt ?? -99, ...tt);
+      }
+    }
+    if (start < 0) continue;
+    const level = peak >= 0.85 ? 'rouge' : peak >= 0.6 ? 'orange' : 'jaune';
+    const detail =
+      r.type === 'neige' ? `jusqu'à ${Math.max(1, Math.round(snowTotal))} cm` :
+      r.type === 'vent' ? `rafales jusqu'à ${Math.round(gustMax)} km/h` :
+      r.type === 'pluie' ? `jusqu'à ${Math.round(rainMax)} mm/h` :
+      r.type === 'canicule' ? `jusqu'à ${Math.round(tExt ?? 0)}°C` :
+      r.type === 'gel' ? `jusqu'à ${Math.round(tExt ?? 0)}°C` : 'risque de grêle et coups de vent';
+    out.push({
+      id: `${r.type}-${times[start].slice(0, 10)}`,
+      type: r.type, level, title: TITLE[r.type],
+      message: `À partir de ${fmt(times[start])} · ${detail} · ${Math.round(peak * 100)}% des modèles`,
+      start: times[start], end: times[end], prob: Math.round(peak * 100),
+    });
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+function wavg(om: OMResponse, v: string, w: Weights, i: number) {
+  let s = 0, ws = 0;
+  for (const m of MODELS) { const x = num(om, v, m, i); if (x === null) continue; const k = w[m] ?? 0; s += k * x; ws += k; }
+  return ws ? s / ws : 0;
 }

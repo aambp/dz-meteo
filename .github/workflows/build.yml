@@ -9,8 +9,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm ci || npm install
         working-directory: worker
@@ -21,12 +21,11 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
-      - uses: android-actions/setup-android@v3
       - run: npm ci || npm install
         working-directory: app
       - run: npm run build && npx cap sync android
@@ -39,23 +38,4 @@ jobs:
         with:
           name: dz-meteo-debug-apk
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
-
-  deploy:
-    needs: test
-    if: ${{ vars.DEPLOY_WORKER == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci || npm install
-        working-directory: app
-      - run: npm run build
-        working-directory: app
-      - run: npm ci || npm install
-        working-directory: worker
-      - run: npx wrangler deploy
-        working-directory: worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+# Le Worker est déployé par Cloudflare Workers Builds à chaque push sur main.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { blendHourly, dailyFromHourly, weightsFromScores, MODELS, type OMResponse } from '../src/blend.ts';
+import { blendHourly, dailyFromHourly, weightsFromScores, computeAlerts, MODELS, type OMResponse } from '../src/blend.ts';
 
 // Réponse simulée : 24 h, 7 modèles ; ECMWF « juste » (10°C), GFS biaisé (+4°C)
 const time = Array.from({ length: 24 }, (_, i) => `2026-12-19T${String(i).padStart(2, '0')}:00`);
@@ -43,4 +43,16 @@ assert.equal(w3.ecmwf_ifs025, w3.gfs_seamless);
 const d = dailyFromHourly(h);
 assert.equal(d.length, 1);
 assert.equal(d[0].confidence, 'moyenne');
+// Alertes : 5 modèles sur 7 voient de la neige à partir de 6h, 1 seul voit des rafales
+for (const [k, m] of MODELS.entries()) {
+  hourly[`snowfall_${m}`] = time.map((_, i) => (k < 5 && i >= 6 ? 1.5 : 0));
+  hourly[`weather_code_${m}`] = time.map((_, i) => (k < 5 && i >= 6 ? 73 : 1));
+  hourly[`wind_gusts_10m_${m}`] = time.map(() => (k === 0 ? 90 : 30));
+}
+const al = computeAlerts(om, eq, 0, 24);
+assert.equal(al.length, 1, JSON.stringify(al));
+assert.equal(al[0].type, 'neige');
+assert.equal(al[0].level, 'orange');
+assert.equal(al[0].start, '2026-12-19T06:00');
+console.log('ALERTE', al[0]);
 console.log('OK', { temp: h[0].temp, tempPondere: h2[0].temp, jour: d[0] });

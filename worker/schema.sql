@@ -40,3 +40,12 @@ INSERT OR IGNORE INTO station (icao, name, lat, lon) VALUES
   ('DAAG', 'Alger – Houari Boumediene', 36.691, 3.215),
   ('DAAS', 'Sétif – Ain Arnat',    36.178, 5.324),
   ('DAAV', 'Jijel – Ferhat Abbas', 36.795, 5.874);
+
+-- Couverture nationale : coordonnées complétées automatiquement depuis les METAR
+INSERT OR IGNORE INTO station (icao, name, lat, lon) VALUES
+('DABC','Constantine',0,0),('DABB','Annaba',0,0),('DABS','Tébessa',0,0),('DABT','Batna',0,0),('DAAZ','Relizane',0,0),
+('DAOO','Oran',0,0),('DAON','Tlemcen',0,0),('DAOI','Chlef',0,0),('DAOV','Mascara',0,0),('DAOL','Oran Tafaraoui',0,0),('DAOY','El Bayadh',0,0),('DAOS','Sidi Bel Abbès',0,0),('DAOB','Tiaret',0,0),
+('DAAD','Bou Saâda',0,0),('DAAY','Mecheria',0,0),('DAAQ','Aïn Oussera',0,0),('DAAB','Blida',0,0),
+('DAUB','Biskra',0,0),('DAUG','Ghardaïa',0,0),('DAUO','El Oued',0,0),('DAUH','Hassi Messaoud',0,0),('DAUU','Ouargla',0,0),('DAUK','Touggourt',0,0),('DAUL','Laghouat',0,0),
+('DAUA','Adrar',0,0),('DAUT','Timimoun',0,0),('DAUI','In Salah',0,0),('DAUZ','In Amenas',0,0),('DAUE','El Goléa',0,0),
+('DAOR','Béchar',0,0),('DAOF','Tindouf',0,0),('DAAT','Tamanrasset',0,0),('DAAJ','Djanet',0,0),('DATM','Bordj Badji Mokhtar',0,0),('DAAP','Illizi',0,0);
