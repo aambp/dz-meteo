@@ -1,5 +1,5 @@
 // Service worker : appli disponible hors ligne, dernières prévisions en cache
-const CACHE = 'dzm-v3';
+const CACHE = 'dzm-v4';
 const SHELL = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));

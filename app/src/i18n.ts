@@ -1,0 +1,138 @@
+// Traductions FR / AR / Tamazight (kabyle, graphie latine — à faire relire par un locuteur).
+export type Lang = 'fr' | 'ar' | 'kab';
+
+const fr = {
+  add_city: 'Ajouter une ville', alerts: 'Alertes', hours48: '48 prochaines heures', days7: '7 jours', tapday: '· touchez un jour pour le détail',
+  models: 'Ce que disent les modèles', zones: "Zones d'alerte", zones_off: 'Alertes désactivées (🔔 en haut pour les activer).',
+  zones_note: "Jusqu'à 5 lieux. Aucune position suivie en continu : votre position n'est mise à jour qu'à l'ouverture de l'appli, arrondie à ~1 km.",
+  ref_station: 'Poids calés sur les observations de {s} ({km} km).', ref_none: 'Pas de station de référence proche : poids égaux.', updated: 'Mis à jour {h}.',
+  feels: 'ressenti', confidence: 'Confiance', conf_haute: 'haute', conf_moyenne: 'moyenne', conf_faible: 'faible', models_between: 'modèles entre {a} et {b}',
+  rain_total: '{v} mm au total', gust_max: 'rafales max {v} km/h', humidity: "{v}% d'humidité",
+  search_ph: 'Ville, village (ex. Beni Zikki)', my_pos: '📍 Ma position', close: 'Fermer', no_result: 'Aucun résultat', loading: 'Chargement…',
+  error_load: 'Impossible de charger la météo ({e}).', add_hint: 'Ajoutez une ville avec ＋',
+  tab_weather: 'Météo', tab_map: 'Carte', tab_more: 'Plus',
+  now_rain_at: '🌧️ Pluie vers {t}', now_raining_until: '🌧️ Il pleut, fin vers {t}', now_raining: '🌧️ Il pleut, au moins 3 h encore', now_dry: '☀️ Pas de pluie dans les 3 h',
+  layer_rain: 'Pluie prévue', layer_temp: 'Températures', layer_radar: 'Radar', layer_reports: 'Signalements', hour_now: 'maintenant',
+  radar_note: 'Radar RainViewer : couverture très partielle en Algérie (2 dernières heures).',
+  report_btn: '📣 Signaler la météo ici', report_title: 'Quel temps fait-il chez vous ?', report_sent: 'Merci, signalement envoyé !', report_need_gps: 'Activez la localisation pour signaler.',
+  reports_near: 'Signalements récents autour de vous', reports_none: 'Aucun signalement récent à moins de 30 km.',
+  air_title: 'Air, UV et poussières', aqi: "Qualité de l'air", uv: 'Indice UV', dust: 'Poussières',
+  aqi_1: 'bonne', aqi_2: 'correcte', aqi_3: 'moyenne', aqi_4: 'mauvaise', aqi_5: 'très mauvaise',
+  uv_low: 'faible', uv_mod: 'modéré · lunettes', uv_high: 'élevé · crème solaire, chapeau', uv_vhigh: 'très élevé · évitez le soleil 12h-16h',
+  sun_title: 'Soleil et prières', sunrise: 'Lever', sunset: 'Coucher', fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha',
+  prayer_note: 'Horaires calculés (Fajr 18°, Isha 17°) : se référer à la mosquée pour l’horaire officiel.',
+  ramadan: '🌙 Ramadan', ftour: 'Ftour', shour: 'Fin du shour',
+  passes_title: 'Routes de montagne (24 h)', pass_ok: '✅ dégagé', pass_snow: '❄️ neige ({v} cm)', pass_snow_light: '🌨️ un peu de neige', pass_ice: '🧊 risque de verglas',
+  reliability: 'Quel modèle est le plus juste ici ?', reliability_none: 'Les scores apparaissent après ~2 jours de mesures.', mae: 'erreur moyenne {v}°',
+  lang: 'Langue', about: 'Données : Open-Meteo (ECMWF, DWD, NOAA, Météo-France, UKMO, GEM, JMA), CAMS, RainViewer, aviationweather.gov. by AMN Conseil.',
+  vigilance: 'vigilance', lvl_jaune: 'jaune', lvl_orange: 'orange', lvl_rouge: 'rouge', from: 'À partir de',
+  today: "Aujourd'hui", tomorrow: 'Demain',
+  a_neige: '❄️ Neige attendue', a_orage: '⛈️ Orages', a_pluie: '🌧️ Fortes pluies', a_vent: '💨 Rafales violentes', a_canicule: '🔥 Fortes chaleurs', a_gel: '🧊 Gel', a_sable: '🌪️ Vent de sable',
+  r_soleil: '☀️ Soleil', r_nuages: '☁️ Nuageux', r_pluie: '🌧️ Pluie', r_averse: '🌦️ Averse', r_orage: '⛈️ Orage', r_grele: '🧊 Grêle', r_neige: '❄️ Neige', r_brouillard: '🌫️ Brouillard', r_sable: '🌪️ Sable', r_vent: '💨 Vent fort',
+  w_clear: 'Ciel dégagé', w_few: 'Peu nuageux', w_partly: 'Partiellement nuageux', w_overcast: 'Couvert', w_fog: 'Brouillard', w_drizzle: 'Bruine', w_rain: 'Pluie',
+  w_heavyrain: 'Forte pluie', w_freezing: 'Pluie verglaçante', w_snow: 'Neige', w_heavysnow: 'Forte neige', w_showers: 'Averses', w_storm: 'Orage', w_hail: 'Orage avec grêle',
+  min_ago: 'il y a {v} min',
+};
+type Dict = typeof fr;
+
+const ar: Dict = {
+  add_city: 'إضافة مدينة', alerts: 'التنبيهات', hours48: 'الـ48 ساعة القادمة', days7: '7 أيام', tapday: '· المس يوماً للتفاصيل',
+  models: 'ماذا تقول النماذج', zones: 'مناطق التنبيه', zones_off: 'التنبيهات متوقفة (🔔 في الأعلى لتفعيلها).',
+  zones_note: 'حتى 5 أماكن. لا يتم تتبع موقعك باستمرار: يُحدَّث عند فتح التطبيق فقط، بدقة ~1 كم.',
+  ref_station: 'أوزان مضبوطة على أرصاد {s} ({km} كم).', ref_none: 'لا توجد محطة مرجعية قريبة: أوزان متساوية.', updated: 'آخر تحديث {h}.',
+  feels: 'الإحساس', confidence: 'الثقة', conf_haute: 'عالية', conf_moyenne: 'متوسطة', conf_faible: 'ضعيفة', models_between: 'النماذج بين {a} و{b}',
+  rain_total: '{v} مم إجمالاً', gust_max: 'هبات حتى {v} كم/س', humidity: 'رطوبة {v}%',
+  search_ph: 'مدينة، قرية (مثلاً بني زيكي)', my_pos: '📍 موقعي', close: 'إغلاق', no_result: 'لا نتيجة', loading: 'جارٍ التحميل…',
+  error_load: 'تعذّر تحميل الطقس ({e}).', add_hint: 'أضف مدينة بـ ＋',
+  tab_weather: 'الطقس', tab_map: 'الخريطة', tab_more: 'المزيد',
+  now_rain_at: '🌧️ مطر حوالي {t}', now_raining_until: '🌧️ تمطر، تتوقف حوالي {t}', now_raining: '🌧️ تمطر، 3 ساعات على الأقل', now_dry: '☀️ لا مطر خلال 3 ساعات',
+  layer_rain: 'الأمطار المتوقعة', layer_temp: 'درجات الحرارة', layer_radar: 'الرادار', layer_reports: 'البلاغات', hour_now: 'الآن',
+  radar_note: 'رادار RainViewer: تغطية جزئية جداً في الجزائر (آخر ساعتين).',
+  report_btn: '📣 أبلغ عن الطقس هنا', report_title: 'كيف الطقس عندك؟', report_sent: 'شكراً، تم الإرسال!', report_need_gps: 'فعّل تحديد الموقع للإبلاغ.',
+  reports_near: 'بلاغات حديثة بالقرب منك', reports_none: 'لا بلاغات حديثة في حدود 30 كم.',
+  air_title: 'الهواء والأشعة والغبار', aqi: 'جودة الهواء', uv: 'مؤشر الأشعة فوق البنفسجية', dust: 'الغبار',
+  aqi_1: 'جيدة', aqi_2: 'مقبولة', aqi_3: 'متوسطة', aqi_4: 'سيئة', aqi_5: 'سيئة جداً',
+  uv_low: 'ضعيف', uv_mod: 'معتدل · نظارات', uv_high: 'مرتفع · واقي شمس وقبعة', uv_vhigh: 'مرتفع جداً · تجنّب الشمس 12-16',
+  sun_title: 'الشمس ومواقيت الصلاة', sunrise: 'الشروق', sunset: 'الغروب', fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء',
+  prayer_note: 'مواقيت محسوبة (الفجر 18°، العشاء 17°): ارجع إلى المسجد للتوقيت الرسمي.',
+  ramadan: '🌙 رمضان', ftour: 'الإفطار', shour: 'نهاية السحور',
+  passes_title: 'الطرق الجبلية (24 س)', pass_ok: '✅ سالكة', pass_snow: '❄️ ثلوج ({v} سم)', pass_snow_light: '🌨️ ثلوج خفيفة', pass_ice: '🧊 خطر الجليد',
+  reliability: 'أي نموذج هو الأدق هنا؟', reliability_none: 'تظهر النتائج بعد يومين تقريباً من القياسات.', mae: 'متوسط الخطأ {v}°',
+  lang: 'اللغة', about: 'المعطيات: Open-Meteo (ECMWF, DWD, NOAA, Météo-France, UKMO, GEM, JMA)، CAMS، RainViewer. by AMN Conseil.',
+  vigilance: 'مستوى اليقظة', lvl_jaune: 'أصفر', lvl_orange: 'برتقالي', lvl_rouge: 'أحمر', from: 'ابتداءً من',
+  today: 'اليوم', tomorrow: 'غداً',
+  a_neige: '❄️ ثلوج متوقعة', a_orage: '⛈️ عواصف رعدية', a_pluie: '🌧️ أمطار غزيرة', a_vent: '💨 رياح قوية', a_canicule: '🔥 حرارة شديدة', a_gel: '🧊 صقيع', a_sable: '🌪️ رياح رملية',
+  r_soleil: '☀️ مشمس', r_nuages: '☁️ غائم', r_pluie: '🌧️ مطر', r_averse: '🌦️ زخات', r_orage: '⛈️ عاصفة', r_grele: '🧊 برد', r_neige: '❄️ ثلج', r_brouillard: '🌫️ ضباب', r_sable: '🌪️ رمال', r_vent: '💨 رياح قوية',
+  w_clear: 'صحو', w_few: 'قليل السحب', w_partly: 'غائم جزئياً', w_overcast: 'غائم', w_fog: 'ضباب', w_drizzle: 'رذاذ', w_rain: 'مطر',
+  w_heavyrain: 'مطر غزير', w_freezing: 'مطر متجمد', w_snow: 'ثلج', w_heavysnow: 'ثلج كثيف', w_showers: 'زخات', w_storm: 'عاصفة رعدية', w_hail: 'عاصفة مع برد',
+  min_ago: 'منذ {v} د',
+};
+
+const kab: Dict = {
+  add_city: 'Rnu taddart', alerts: 'Ilɣa', hours48: '48 n yisragen i d-iteddun', days7: '7 n wussan', tapday: '· sit ɣef wass i telqay',
+  models: 'Acu d-qqaren yimudam', zones: 'Imukan n yilɣa', zones_off: 'Ilɣa ttwasexsin (🔔 ufella i usermed).',
+  zones_note: 'Alamma d 5 n yimukan. Adig-ik ur yettwaḍfar ara yal tikkelt : yettwaleqqem kan mi teldiḍ asnas (~1 km).',
+  ref_station: 'Iẓayen ɣef temlilin n {s} ({km} km).', ref_none: 'Ulac tasiwelt n tuddsa qerben : iẓayen kifkif.', updated: 'Aleqqem {h}.',
+  feels: 'yettwaḥulfu', confidence: 'Laman', conf_haute: 'meqqer', conf_moyenne: 'alemmas', conf_faible: 'drus', models_between: 'imudam gar {a} d {b}',
+  rain_total: '{v} mm akk', gust_max: 'aḍu alamma {v} km/h', humidity: 'tasemmaḍt {v}%',
+  search_ph: 'Tamdint, taddart (amedya Ath Zikki)', my_pos: '📍 Adig-iw', close: 'Mdel', no_result: 'Ulac igmaḍ', loading: 'Asali…',
+  error_load: 'Ur yezmir ara ad d-yali usemmaḍ ({e}).', add_hint: 'Rnu taddart s ＋',
+  tab_weather: 'Tagnawt', tab_map: 'Takarḍa', tab_more: 'Ugar',
+  now_rain_at: '🌧️ Ageffur ɣer {t}', now_raining_until: '🌧️ Yekkat ugeffur, ad yeḥbes ɣer {t}', now_raining: '🌧️ Yekkat ugeffur, ugar n 3 n yisragen', now_dry: '☀️ Ulac ageffur deg 3 n yisragen',
+  layer_rain: 'Ageffur', layer_temp: 'Tazɣelt', layer_radar: 'Radar', layer_reports: 'Imesli', hour_now: 'tura',
+  radar_note: 'Radar RainViewer : ur yeččur ara di Lezzayer (2 n yisragen ineggura).',
+  report_btn: '📣 Ini-d tagnawt dagi', report_title: 'Amek i tella tagnawt ɣur-k ?', report_sent: 'Tanemmirt, yettwazen !', report_need_gps: 'Rmed adig akken ad d-tiniḍ.',
+  reports_near: 'Imesli imaynuten qerben ɣur-k', reports_none: 'Ulac imesli deg 30 km.',
+  air_title: 'Aḍu, UV d uɣebbar', aqi: 'Taɣara n uḍu', uv: 'UV', dust: 'Aɣebbar',
+  aqi_1: 'yelha', aqi_2: 'ma ulac', aqi_3: 'alemmas', aqi_4: 'diri', aqi_5: 'diri aṭas',
+  uv_low: 'drus', uv_mod: 'alemmas · tisekkaḍ', uv_high: 'meqqer · krim n yiṭij', uv_vhigh: 'meqqer aṭas · ur teffeɣ ara 12-16',
+  sun_title: 'Iṭij d tẓallit', sunrise: 'Tulya', sunset: 'Aɣelluy', fajr: 'Ṣṣbeḥ', dhuhr: 'Ṭṭhur', asr: 'Lɛasar', maghrib: 'Lmeɣreb', isha: 'Lɛica',
+  prayer_note: 'Akud yettwaḥseb (Fajr 18°, Isha 17°) : ẓer lǧameɛ i wakud unṣib.',
+  ramadan: '🌙 Remḍan', ftour: 'Imensi n Remḍan', shour: 'Taggara n yimensi n tnaṣfa',
+  passes_title: 'Ibriden n yidurar (24 isr.)', pass_ok: '✅ yeldi', pass_snow: '❄️ adfel ({v} cm)', pass_snow_light: '🌨️ cwiṭ n wedfel', pass_ice: '🧊 agris',
+  reliability: 'Anwa amudam i yeṣeḥḥen dagi ?', reliability_none: 'Igmaḍ ad d-banen deffir 2 n wussan.', mae: 'tuccḍa {v}°',
+  lang: 'Tutlayt', about: 'Isefka : Open-Meteo (ECMWF, DWD, NOAA, Météo-France, UKMO, GEM, JMA), CAMS, RainViewer. by AMN Conseil.',
+  vigilance: 'aswir', lvl_jaune: 'awraɣ', lvl_orange: 'aćinawi', lvl_rouge: 'azeggaɣ', from: 'Seg',
+  today: 'Ass-a', tomorrow: 'Azekka',
+  a_neige: '❄️ Adfel', a_orage: '⛈️ Ajajiḥ', a_pluie: '🌧️ Ageffur aṭas', a_vent: '💨 Aḍu iǧehden', a_canicule: '🔥 Ẓẓɣel', a_gel: '🧊 Agris', a_sable: '🌪️ Aḍu n yijdi',
+  r_soleil: '☀️ Iṭij', r_nuages: '☁️ Isigna', r_pluie: '🌧️ Ageffur', r_averse: '🌦️ Ageffur s tikkal', r_orage: '⛈️ Ajajiḥ', r_grele: '🧊 Abruri', r_neige: '❄️ Adfel', r_brouillard: '🌫️ Tagut', r_sable: '🌪️ Ijdi', r_vent: '💨 Aḍu',
+  w_clear: 'Igenni yeṣfa', w_few: 'Kra n yisigna', w_partly: 'Isigna s wazgen', w_overcast: 'Isigna', w_fog: 'Tagut', w_drizzle: 'Ageffur afessas', w_rain: 'Ageffur',
+  w_heavyrain: 'Ageffur aṭas', w_freezing: 'Ageffur d ugris', w_snow: 'Adfel', w_heavysnow: 'Adfel aṭas', w_showers: 'Ageffur s tikkal', w_storm: 'Ajajiḥ', w_hail: 'Ajajiḥ d ubruri',
+  min_ago: '{v} n tesdidin aya',
+};
+
+const DICTS: Record<Lang, Dict> = { fr, ar, kab };
+let lang: Lang = 'fr';
+
+export function setLang(l: Lang) {
+  lang = DICTS[l] ? l : 'fr';
+  document.documentElement.lang = lang === 'kab' ? 'kab' : lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n as keyof Dict)));
+  document.querySelectorAll<HTMLInputElement>('[data-i18n-ph]').forEach((el) => (el.placeholder = t(el.dataset.i18nPh as keyof Dict)));
+}
+export const getLang = () => lang;
+
+export function t(k: keyof Dict, vars: Record<string, string | number> = {}): string {
+  let s = (DICTS[lang] as Dict)[k] ?? fr[k] ?? String(k);
+  for (const [a, b] of Object.entries(vars)) s = s.replace(`{${a}}`, String(b));
+  return s;
+}
+
+const KAB_DAYS = ['Lḥed', 'Letnayen', 'Ttlata', 'Larbeɛa', 'Lexmis', 'Lǧemɛa', 'Ssebt'];
+export function dayLabel(iso: string, i: number) {
+  if (i === 0) return t('today');
+  if (i === 1) return t('tomorrow');
+  const d = new Date(iso + 'T12:00');
+  if (lang === 'kab') return `${KAB_DAYS[d.getDay()]} ${d.getDate()}`;
+  return d.toLocaleDateString(lang === 'ar' ? 'ar-DZ' : 'fr-FR', { weekday: 'long', day: 'numeric' });
+}
+
+/** Code météo WMO → clé de libellé. */
+export function wmoKey(c: number): keyof Dict {
+  if (c === 0) return 'w_clear'; if (c === 1) return 'w_few'; if (c === 2) return 'w_partly'; if (c === 3) return 'w_overcast';
+  if (c === 45 || c === 48) return 'w_fog'; if (c >= 51 && c <= 55) return 'w_drizzle'; if (c === 56 || c === 57 || c === 66 || c === 67) return 'w_freezing';
+  if (c === 61 || c === 63) return 'w_rain'; if (c === 65) return 'w_heavyrain'; if (c === 71 || c === 73 || c === 77 || c === 85) return 'w_snow';
+  if (c === 75 || c === 86) return 'w_heavysnow'; if (c >= 80 && c <= 82) return 'w_showers'; if (c === 96 || c === 99) return 'w_hail'; if (c >= 95) return 'w_storm';
+  return 'w_partly';
+}

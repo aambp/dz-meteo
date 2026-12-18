@@ -12,30 +12,81 @@
 <body>
   <header class="top">
     <div class="brand"><img src="/icon.svg" alt="" width="28" height="28" /> DZ Météo</div>
-    <div class="actions"><button id="btn-notif" class="icon-btn ghost" aria-label="Alertes">🔔</button><button id="btn-search" class="icon-btn" aria-label="Ajouter une ville">＋</button></div>
+    <div class="actions">
+      <button id="btn-notif" class="icon-btn ghost" aria-label="Alertes">🔔</button>
+      <button id="btn-search" class="icon-btn" aria-label="+">＋</button>
+    </div>
   </header>
 
   <nav id="cities" class="cities"></nav>
 
-  <main id="main">
+  <!-- Onglet Météo -->
+  <main id="tab-weather" class="tab">
     <div id="alerts"></div>
-    <section class="card now" id="now"><div class="loading">Chargement…</div></section>
-    <section class="card"><h2>48 prochaines heures</h2><div id="hourly" class="hourly"></div></section>
-    <section class="card"><h2>7 jours <span class="muted small">· touchez un jour pour le détail</span></h2><div id="daily"></div></section>
-    <section class="card"><h2>Zones d'alerte</h2><div id="zones"></div></section>
-    <section class="card"><h2>Ce que disent les modèles</h2><div id="models"></div><p id="ref" class="muted small"></p></section>
+    <section class="card now" id="now"><div class="loading" data-i18n="loading">Chargement…</div></section>
+    <section class="card"><h2 data-i18n="hours48">48 prochaines heures</h2><div id="hourly" class="hourly"></div></section>
+    <section class="card"><h2><span data-i18n="days7">7 jours</span> <span class="muted small" data-i18n="tapday"></span></h2><div id="daily"></div></section>
+    <section class="card"><h2 data-i18n="models">Ce que disent les modèles</h2><div id="models"></div><p id="ref" class="muted small"></p></section>
   </main>
+
+  <!-- Onglet Carte -->
+  <main id="tab-map" class="tab" hidden>
+    <div class="maptools">
+      <div class="seg" id="layers">
+        <button data-layer="rain" class="on" data-i18n="layer_rain">Pluie prévue</button>
+        <button data-layer="temp" data-i18n="layer_temp">Températures</button>
+        <button data-layer="radar" data-i18n="layer_radar">Radar</button>
+        <button data-layer="reports" data-i18n="layer_reports">Signalements</button>
+      </div>
+    </div>
+    <div id="map"></div>
+    <div class="timebar" id="timebar">
+      <button id="play" class="icon-btn ghost" aria-label="lecture">▶</button>
+      <input type="range" id="hour" min="0" max="24" value="0" />
+      <span id="hourlbl" class="small"></span>
+    </div>
+    <p id="mapnote" class="muted small pad"></p>
+    <div class="pad"><button id="btn-report" class="wide" data-i18n="report_btn">📣 Signaler la météo ici</button></div>
+    <section class="card"><h2 data-i18n="reports_near">Signalements récents autour de vous</h2><div id="near-reports"></div></section>
+  </main>
+
+  <!-- Onglet Plus -->
+  <main id="tab-more" class="tab" hidden>
+    <section class="card"><h2 data-i18n="zones">Zones d'alerte</h2><div id="zones"></div></section>
+    <section class="card"><h2 data-i18n="air_title">Air, UV et poussières</h2><div id="air"></div></section>
+    <section class="card"><h2 data-i18n="sun_title">Soleil et prières</h2><div id="sun"></div><p class="muted small" data-i18n="prayer_note"></p></section>
+    <section class="card"><h2 data-i18n="passes_title">Routes de montagne</h2><div id="passes"></div></section>
+    <section class="card"><h2 data-i18n="reliability">Quel modèle est le plus juste ici ?</h2><div id="scores"></div></section>
+    <section class="card"><h2 data-i18n="lang">Langue</h2>
+      <div class="seg" id="langs"><button data-lang="fr">Français</button><button data-lang="ar">العربية</button><button data-lang="kab">Taqbaylit</button></div>
+      <p class="muted small" data-i18n="about"></p>
+    </section>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="weather" class="on"><span>🌤️</span><span data-i18n="tab_weather">Météo</span></button>
+    <button data-tab="map"><span>🗺️</span><span data-i18n="tab_map">Carte</span></button>
+    <button data-tab="more"><span>☰</span><span data-i18n="tab_more">Plus</span></button>
+  </nav>
 
   <dialog id="search">
     <form method="dialog" class="search-box">
-      <input id="q" type="search" placeholder="Ville, village (ex. Beni Zikki)" autocomplete="off" />
-      <button type="button" id="btn-geo" class="link">📍 Ma position</button>
+      <input id="q" type="search" data-i18n-ph="search_ph" autocomplete="off" />
+      <button type="button" id="btn-geo" class="link" data-i18n="my_pos">📍 Ma position</button>
       <ul id="results"></ul>
-      <button value="close" class="link">Fermer</button>
+      <button value="close" class="link" data-i18n="close">Fermer</button>
     </form>
   </dialog>
 
-  <footer class="muted small">Prévisions multi-modèles pondérées · by AMN Conseil</footer>
+  <dialog id="report">
+    <form method="dialog" class="search-box">
+      <h3 data-i18n="report_title">Quel temps fait-il chez vous ?</h3>
+      <div id="kinds" class="kinds"></div>
+      <button value="close" class="link" data-i18n="close">Fermer</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
