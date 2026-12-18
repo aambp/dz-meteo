@@ -1,0 +1,164 @@
+// DZ Météo — API + vérification des modèles (Cloudflare Worker)
+import { MODELS, VARS, OMResponse, blendHourly, dailyFromHourly, perModel, weightsFromScores, MODEL_LABEL } from './blend';
+
+export interface Env {
+  DB: D1Database;
+  ASSETS?: Fetcher;
+}
+
+const OM = 'https://api.open-meteo.com/v1/forecast';
+const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
+const METAR = 'https://aviationweather.gov/api/data/metar';
+const TZ = 'Africa/Algiers';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+};
+const json = (data: unknown, status = 200, maxAge = 600) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${maxAge}`, ...CORS },
+  });
+
+function omUrl(lat: number, lon: number, days: number, utc = false) {
+  const u = new URL(OM);
+  u.searchParams.set('latitude', lat.toFixed(3));
+  u.searchParams.set('longitude', lon.toFixed(3));
+  u.searchParams.set('hourly', VARS.join(','));
+  u.searchParams.set('models', MODELS.join(','));
+  u.searchParams.set('forecast_days', String(days));
+  u.searchParams.set('wind_speed_unit', 'kmh');
+  if (utc) { u.searchParams.set('timezone', 'GMT'); u.searchParams.set('timeformat', 'unixtime'); }
+  else u.searchParams.set('timezone', TZ);
+  return u.toString();
+}
+
+async function fetchJson<T>(url: string, ttl = 1800): Promise<T> {
+  const r = await fetch(url, { cf: { cacheTtl: ttl, cacheEverything: true } } as RequestInit);
+  if (!r.ok) throw new Error(`${new URL(url).host} ${r.status}`);
+  return r.json() as Promise<T>;
+}
+
+function km(aLat: number, aLon: number, bLat: number, bLon: number) {
+  const R = 6371, rad = Math.PI / 180;
+  const dLat = (bLat - aLat) * rad, dLon = (bLon - aLon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** Poids issus de la station de référence la plus proche (≤ 80 km), sinon égaux. */
+async function weightsFor(env: Env, lat: number, lon: number) {
+  const { results: stations } = await env.DB.prepare('SELECT icao, name, lat, lon FROM station').all<{ icao: string; name: string; lat: number; lon: number }>();
+  const near = stations.map((s) => ({ ...s, d: km(lat, lon, s.lat, s.lon) })).sort((a, b) => a.d - b.d)[0];
+  if (!near || near.d > 80) return { station: null, weights: weightsFromScores([]) };
+  const { results } = await env.DB.prepare('SELECT model, mae, n FROM score WHERE icao = ?').bind(near.icao).all<{ model: string; mae: number; n: number }>();
+  return { station: { icao: near.icao, name: near.name, km: Math.round(near.d) }, weights: weightsFromScores(results) };
+}
+
+async function forecast(env: Env, lat: number, lon: number) {
+  // arrondi ~2 km pour mutualiser le cache
+  const la = Math.round(lat * 50) / 50, lo = Math.round(lon * 50) / 50;
+  const [om, { station, weights }] = await Promise.all([fetchJson<OMResponse>(omUrl(la, lo, 8)), weightsFor(env, la, lo)]);
+  const hours = blendHourly(om, weights);
+  const now = new Date(Date.now() + om.utc_offset_seconds * 1000).toISOString().slice(0, 13);
+  const idx = Math.max(0, hours.findIndex((h) => h.time.slice(0, 13) === now));
+  return {
+    location: { lat: om.latitude, lon: om.longitude, elevation: om.elevation },
+    reference: station,
+    weights: Object.fromEntries(Object.entries(weights).map(([m, w]) => [MODEL_LABEL[m as keyof typeof MODEL_LABEL], w])),
+    current: hours[idx],
+    hourly: hours.slice(idx, idx + 48),
+    daily: dailyFromHourly(hours).slice(0, 7),
+    models: perModel(om, idx, weights),
+    generated: new Date().toISOString(),
+  };
+}
+
+// ---------- Vérification (cron horaire) ----------
+
+async function verify(env: Env) {
+  const { results: stations } = await env.DB.prepare('SELECT icao, lat, lon FROM station').all<{ icao: string; lat: number; lon: number }>();
+  const nowS = Math.floor(Date.now() / 1000);
+  const stmts: D1PreparedStatement[] = [];
+
+  // 1) prévisions à ~24 h d'échéance (on garde la dernière émise avec lead ≥ 24 h)
+  for (const s of stations) {
+    const om = await fetchJson<OMResponse>(omUrl(s.lat, s.lon, 3, true), 600).catch(() => null);
+    if (!om) continue;
+    const times = om.hourly.time as unknown as number[];
+    times.forEach((ts, i) => {
+      const lead = Math.round((ts - nowS) / 3600);
+      if (lead < 24 || lead > 48) return;
+      for (const m of MODELS) {
+        const t = (om.hourly[`temperature_2m_${m}`] as (number | null)[] | undefined)?.[i];
+        const p = (om.hourly[`precipitation_${m}`] as (number | null)[] | undefined)?.[i];
+        if (t === null || t === undefined) continue;
+        stmts.push(env.DB.prepare('INSERT OR REPLACE INTO forecast_log (icao, model, valid_ts, temp, precip, lead_h) VALUES (?,?,?,?,?,?)').bind(s.icao, m, ts, t, p ?? null, lead));
+      }
+    });
+  }
+
+  // 2) observations METAR
+  const ids = stations.map((s) => s.icao).join(',');
+  const metars = await fetchJson<{ icaoId: string; obsTime: number; temp: number | null }[]>(`${METAR}?ids=${ids}&format=json&hours=3`, 300).catch(() => []);
+  for (const m of metars) {
+    if (m.temp === null || m.temp === undefined) continue;
+    const ts = Math.round(m.obsTime / 3600) * 3600;
+    stmts.push(env.DB.prepare('INSERT OR REPLACE INTO obs (icao, ts, temp) VALUES (?,?,?)').bind(m.icaoId, ts, m.temp));
+  }
+
+  // 3) scores sur 14 jours + purge > 30 jours
+  const since = nowS - 14 * 86400;
+  stmts.push(env.DB.prepare(
+    `INSERT OR REPLACE INTO score (icao, model, mae, n, updated)
+     SELECT f.icao, f.model, AVG(ABS(f.temp - o.temp)), COUNT(*), ?
+     FROM forecast_log f JOIN obs o ON o.icao = f.icao AND o.ts = f.valid_ts
+     WHERE f.valid_ts >= ? GROUP BY f.icao, f.model`).bind(nowS, since));
+  stmts.push(env.DB.prepare('DELETE FROM forecast_log WHERE valid_ts < ?').bind(nowS - 30 * 86400));
+  stmts.push(env.DB.prepare('DELETE FROM obs WHERE ts < ?').bind(nowS - 30 * 86400));
+
+  for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
+  return { statements: stmts.length, metars: metars.length };
+}
+
+// ---------- Routeur ----------
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    try {
+      if (url.pathname === '/api/forecast' || url.pathname === '/api/widget') {
+        const lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: 'lat/lon requis' }, 400, 0);
+        const f = await forecast(env, lat, lon);
+        if (url.pathname === '/api/widget') {
+          const d = f.daily[0];
+          return json({ temp: f.current.temp, code: f.current.code, prob: f.current.prob, tmin: d?.tmin, tmax: d?.tmax, wind: f.current.wind, updated: f.generated });
+        }
+        return json(f);
+      }
+      if (url.pathname === '/api/search') {
+        const q = (url.searchParams.get('q') ?? '').trim();
+        if (q.length < 2) return json({ results: [] });
+        const g = await fetchJson<{ results?: { name: string; latitude: number; longitude: number; admin1?: string; admin2?: string; country_code: string }[] }>(
+          `${GEO}?name=${encodeURIComponent(q)}&count=10&language=fr&countryCode=DZ`, 86400);
+        return json({ results: (g.results ?? []).map((r) => ({ name: r.name, lat: r.latitude, lon: r.longitude, region: [r.admin2, r.admin1].filter(Boolean).join(', ') })) }, 200, 86400);
+      }
+      if (url.pathname === '/api/scores') {
+        const { results } = await env.DB.prepare('SELECT icao, model, ROUND(mae,2) AS mae, n, updated FROM score ORDER BY icao, mae').all();
+        return json({ results }, 200, 300);
+      }
+      if (url.pathname.startsWith('/api/')) return json({ error: 'introuvable' }, 404, 0);
+      if (env.ASSETS) return env.ASSETS.fetch(req);
+      return new Response('DZ Météo API', { headers: CORS });
+    } catch (e) {
+      return json({ error: String((e as Error).message ?? e) }, 502, 0);
+    }
+  },
+
+  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(verify(env));
+  },
+};

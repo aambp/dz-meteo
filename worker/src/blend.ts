@@ -1,0 +1,180 @@
+// Fusion pondérée multi-modèles — DZ Météo
+
+export const MODELS = [
+  'ecmwf_ifs025',
+  'icon_global',
+  'gfs_seamless',
+  'meteofrance_arpege_world',
+  'ukmo_global_deterministic_10km',
+  'gem_global',
+  'jma_gsm',
+] as const;
+export type Model = (typeof MODELS)[number];
+
+export const MODEL_LABEL: Record<Model, string> = {
+  ecmwf_ifs025: 'ECMWF',
+  icon_global: 'ICON (DWD)',
+  gfs_seamless: 'GFS (NOAA)',
+  meteofrance_arpege_world: 'ARPEGE (Météo-France)',
+  ukmo_global_deterministic_10km: 'UKMO',
+  gem_global: 'GEM (Canada)',
+  jma_gsm: 'JMA',
+};
+
+export const VARS = [
+  'temperature_2m',
+  'apparent_temperature',
+  'relative_humidity_2m',
+  'precipitation',
+  'weather_code',
+  'wind_speed_10m',
+  'wind_gusts_10m',
+  'wind_direction_10m',
+  'cloud_cover',
+] as const;
+type Var = (typeof VARS)[number];
+
+export interface OMResponse {
+  latitude: number;
+  longitude: number;
+  elevation: number;
+  utc_offset_seconds: number;
+  hourly: Record<string, (number | null)[] | string[]>;
+}
+
+export type Weights = Partial<Record<Model, number>>;
+
+/** Poids à partir des erreurs moyennes : w = 1/(mae+0.5)², normalisés. */
+export function weightsFromScores(scores: { model: string; mae: number; n: number }[]): Weights {
+  const w: Weights = {};
+  for (const m of MODELS) w[m] = 1;
+  const valid = scores.filter((s) => s.n >= 24 && (MODELS as readonly string[]).includes(s.model));
+  if (valid.length >= 3) {
+    for (const m of MODELS) w[m] = 0.05; // modèle non vérifié : poids faible mais non nul
+    for (const s of valid) w[s.model as Model] = 1 / Math.pow(s.mae + 0.5, 2);
+  }
+  return normalize(w);
+}
+
+function normalize(w: Weights): Weights {
+  const sum = Object.values(w).reduce((a, b) => a + (b ?? 0), 0) || 1;
+  const out: Weights = {};
+  for (const [k, v] of Object.entries(w)) out[k as Model] = +(((v ?? 0) / sum).toFixed(4));
+  return out;
+}
+
+/** Valeurs d'une variable pour chaque modèle à l'heure i (null si absent). */
+function values(om: OMResponse, v: Var, i: number): { m: Model; x: number }[] {
+  const out: { m: Model; x: number }[] = [];
+  for (const m of MODELS) {
+    const arr = om.hourly[`${v}_${m}`] as (number | null)[] | undefined;
+    const x = arr?.[i];
+    if (x !== null && x !== undefined && !Number.isNaN(x)) out.push({ m, x });
+  }
+  return out;
+}
+
+function wmean(vals: { m: Model; x: number }[], w: Weights): number | null {
+  let s = 0, ws = 0;
+  for (const { m, x } of vals) { const k = w[m] ?? 0; s += k * x; ws += k; }
+  return ws > 0 ? s / ws : null;
+}
+
+function circMean(vals: { m: Model; x: number }[], w: Weights): number | null {
+  let sx = 0, sy = 0;
+  for (const { m, x } of vals) { const k = w[m] ?? 0; sx += k * Math.cos((x * Math.PI) / 180); sy += k * Math.sin((x * Math.PI) / 180); }
+  if (!sx && !sy) return null;
+  return (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360;
+}
+
+/** Code WMO : pluie/neige/orage décidés par vote pondéré, sinon nébulosité. */
+function blendCode(codes: { m: Model; x: number }[], w: Weights, precipProb: number, cloud: number | null): number {
+  if (!codes.length) return 0;
+  const tally = new Map<number, number>();
+  for (const { m, x } of codes) {
+    if (precipProb < 0.4 && x >= 51) continue; // minorité pluvieuse ignorée
+    tally.set(x, (tally.get(x) ?? 0) + (w[m] ?? 0));
+  }
+  if (!tally.size) {
+    if (cloud === null) return 2;
+    return cloud < 20 ? 0 : cloud < 50 ? 1 : cloud < 85 ? 2 : 3;
+  }
+  return [...tally.entries()].sort((a, b) => b[1] - a[1])[0][0];
+}
+
+const r1 = (x: number | null) => (x === null ? null : Math.round(x * 10) / 10);
+
+export interface Hour {
+  time: string; temp: number | null; feels: number | null; tmin: number | null; tmax: number | null;
+  humidity: number | null; precip: number | null; prob: number; code: number;
+  wind: number | null; gust: number | null; dir: number | null; cloud: number | null; spread: number | null;
+}
+
+export function blendHourly(om: OMResponse, w: Weights): Hour[] {
+  const times = om.hourly.time as string[];
+  return times.map((time, i) => {
+    const t = values(om, 'temperature_2m', i);
+    const p = values(om, 'precipitation', i);
+    const wsum = p.reduce((a, { m }) => a + (w[m] ?? 0), 0) || 1;
+    const prob = p.reduce((a, { m, x }) => a + (x >= 0.2 ? (w[m] ?? 0) : 0), 0) / wsum;
+    const cloud = wmean(values(om, 'cloud_cover', i), w);
+    const temps = t.map((v) => v.x);
+    return {
+      time,
+      temp: r1(wmean(t, w)),
+      feels: r1(wmean(values(om, 'apparent_temperature', i), w)),
+      tmin: temps.length ? r1(Math.min(...temps)) : null,
+      tmax: temps.length ? r1(Math.max(...temps)) : null,
+      humidity: r1(wmean(values(om, 'relative_humidity_2m', i), w)),
+      precip: r1(wmean(p, w)),
+      prob: Math.round(prob * 100),
+      code: blendCode(values(om, 'weather_code', i), w, prob, cloud),
+      wind: r1(wmean(values(om, 'wind_speed_10m', i), w)),
+      gust: r1(wmean(values(om, 'wind_gusts_10m', i), w)),
+      dir: r1(circMean(values(om, 'wind_direction_10m', i), w)),
+      cloud: r1(cloud),
+      spread: temps.length > 1 ? r1(Math.max(...temps) - Math.min(...temps)) : null,
+    };
+  });
+}
+
+export interface Day {
+  date: string; tmin: number | null; tmax: number | null; precip: number; prob: number;
+  code: number; gust: number | null; confidence: 'haute' | 'moyenne' | 'faible';
+}
+
+const SEVERITY = (c: number) => (c >= 95 ? 6 : c >= 71 && c <= 86 ? 5 : c >= 61 ? 4 : c >= 51 ? 3 : c >= 45 ? 2 : c);
+
+export function dailyFromHourly(hours: Hour[]): Day[] {
+  const byDay = new Map<string, Hour[]>();
+  for (const h of hours) { const d = h.time.slice(0, 10); (byDay.get(d) ?? byDay.set(d, []).get(d)!).push(h); }
+  const out: Day[] = [];
+  for (const [date, hs] of byDay) {
+    if (hs.length < 12) continue;
+    const temps = hs.map((h) => h.temp).filter((x): x is number => x !== null);
+    const day = hs.filter((h) => { const H = +h.time.slice(11, 13); return H >= 8 && H <= 20; });
+    const code = day.map((h) => h.code).sort((a, b) => SEVERITY(b) - SEVERITY(a))[0] ?? 0;
+    const spread = hs.map((h) => h.spread ?? 0).reduce((a, b) => a + b, 0) / hs.length;
+    const gusts = hs.map((h) => h.gust).filter((x): x is number => x !== null);
+    out.push({
+      date,
+      tmin: temps.length ? Math.round(Math.min(...temps)) : null,
+      tmax: temps.length ? Math.round(Math.max(...temps)) : null,
+      precip: r1(hs.reduce((a, h) => a + (h.precip ?? 0), 0)) ?? 0,
+      prob: Math.max(...hs.map((h) => h.prob)),
+      code,
+      gust: gusts.length ? Math.round(Math.max(...gusts)) : null,
+      confidence: spread < 2.5 ? 'haute' : spread < 5 ? 'moyenne' : 'faible',
+    });
+  }
+  return out;
+}
+
+/** Température de chaque modèle à l'heure i (panneau « modèles »). */
+export function perModel(om: OMResponse, i: number, w: Weights) {
+  return MODELS.map((m) => {
+    const t = (om.hourly[`temperature_2m_${m}`] as (number | null)[] | undefined)?.[i] ?? null;
+    const p = (om.hourly[`precipitation_${m}`] as (number | null)[] | undefined)?.[i] ?? null;
+    return { model: m, label: MODEL_LABEL[m], temp: r1(t), precip: r1(p), weight: w[m] ?? 0 };
+  }).filter((x) => x.temp !== null);
+}

@@ -1,0 +1,21 @@
+name = "dz-meteo"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Le site web (PWA) est servi par le même Worker
+[assets]
+directory = "../app/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dz-meteo"
+database_id = "REMPLACER_PAR_ID_D1"
+
+[triggers]
+crons = ["7 * * * *"]
+
+# Décommenter après avoir ajouté le domaine
+# routes = [{ pattern = "meteo.amn-conseil.fr", custom_domain = true }]
