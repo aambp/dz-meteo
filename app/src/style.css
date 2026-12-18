@@ -55,3 +55,6 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 .ddt { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ddt td { padding: 5px 4px; border-top: 1px solid #253a66; }
 .ddt td:nth-child(3) { font-weight: 600; }
+.zone { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid #253a66; }
+.zone:first-child { border-top: 0; }
+.zone input { width: 18px; height: 18px; accent-color: var(--teal); }

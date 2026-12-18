@@ -25,6 +25,15 @@ public class WidgetBridgePlugin extends Plugin {
         call.resolve();
     }
 
+    /** Vrai si google-services.json était présent à la compilation (sinon FCM ferait planter l'appli). */
+    @PluginMethod
+    public void hasFirebase(PluginCall call) {
+        int id = getContext().getResources().getIdentifier("google_app_id", "string", getContext().getPackageName());
+        JSObject r = new JSObject();
+        r.put("value", id != 0);
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void notifications(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));

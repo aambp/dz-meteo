@@ -33,7 +33,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-/** Vérifie toutes les heures les alertes à la position de l'utilisateur et notifie (neige, orage, pluie, vent, canicule, gel). */
+/** Rafraîchit le widget toutes les heures ; crée le canal « alertes » utilisé par les notifications FCM. */
 public class AlertWorker extends Worker {
 
     static final String CHANNEL = "alertes";
@@ -60,44 +60,9 @@ public class AlertWorker extends Worker {
     @NonNull
     @Override
     public Result doWork() {
-        Context ctx = getApplicationContext();
-        DzMeteoWidget.requestUpdate(ctx); // rafraîchit aussi le widget
-        SharedPreferences prefs = ctx.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE);
-        if ("0".equals(prefs.getString("notif_on", "1"))) return Result.success();
-        String raw = prefs.getString("alert_pos", prefs.getString("widget_city", null));
-        if (raw == null) return Result.success();
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            return Result.success();
-        try {
-            JSONObject pos = new JSONObject(raw);
-            String api = pos.optString("api", DEFAULT_API);
-            if (!api.startsWith("http")) api = DEFAULT_API;
-            String name = pos.optString("name", "Votre position");
-            JSONObject w = new JSONObject(get(api + "/api/widget?lat=" + pos.getDouble("lat") + "&lon=" + pos.getDouble("lon")));
-            JSONArray alerts = w.optJSONArray("alerts");
-            if (alerts == null) return Result.success();
-
-            SharedPreferences seenPrefs = ctx.getSharedPreferences("dzmeteo_alerts", Context.MODE_PRIVATE);
-            Set<String> seen = new HashSet<>(seenPrefs.getStringSet("seen", new HashSet<>()));
-            String place = Math.round(pos.getDouble("lat") * 10) + "," + Math.round(pos.getDouble("lon") * 10);
-            boolean changed = false;
-            for (int i = 0; i < alerts.length(); i++) {
-                JSONObject a = alerts.getJSONObject(i);
-                String key = place + ":" + a.getString("id") + ":" + a.optString("level");
-                if (seen.contains(key)) continue;
-                notify(ctx, key.hashCode(), a.optString("title") + " · " + name,
-                        a.optString("message") + " (vigilance " + a.optString("level") + ")");
-                seen.add(key);
-                changed = true;
-            }
-            if (changed) {
-                if (seen.size() > 200) seen.clear();
-                seenPrefs.edit().putStringSet("seen", seen).apply();
-            }
-            return Result.success();
-        } catch (Exception e) {
-            return Result.retry();
-        }
+        // Les alertes sont désormais poussées par le serveur (FCM) ; ce travail périodique ne rafraîchit plus que le widget.
+        DzMeteoWidget.requestUpdate(getApplicationContext());
+        return Result.success();
     }
 
     private static void notify(Context ctx, int id, String title, String text) {

@@ -1,0 +1,107 @@
+// Alertes poussées par le serveur (modèle Firely) : zones enregistrées à la demande, arrondies à ~1 km,
+// calcul une fois par cellule geohash de 5 caractères (~5 km), envoi FCM (Android) ou Web Push (site/PWA).
+import type { Env } from './index';
+import { b64url, geohash } from './util';
+import { sendPush, type VapidKeys } from './webpush';
+import { sendFcm } from './fcm';
+import type { Alert } from './blend';
+
+export const MAX_ZONES = 5;
+const round1km = (v: number) => Math.round(v * 100) / 100;
+
+/** Clés VAPID créées au premier besoin et gardées dans D1 (pas de secret à copier à la main). */
+export async function vapid(env: Env): Promise<VapidKeys> {
+  const row = await env.DB.prepare("SELECT v FROM config WHERE k = 'vapid'").first<{ v: string }>();
+  if (row) return { ...JSON.parse(row.v), subject: 'mailto:contact@amn-conseil.fr' };
+  const kp = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign'])) as CryptoKeyPair;
+  const jwk = (await crypto.subtle.exportKey('jwk', kp.privateKey)) as JsonWebKey;
+  const raw = new Uint8Array((await crypto.subtle.exportKey('raw', kp.publicKey)) as ArrayBuffer);
+  const keys = { publicKey: b64url(raw), privateKey: jwk.d! };
+  await env.DB.prepare("INSERT OR IGNORE INTO config (k, v) VALUES ('vapid', ?)").bind(JSON.stringify(keys)).run();
+  return vapid(env); // relit la valeur gagnante en cas de course
+}
+
+interface ZoneIn { slot: string; name: string; lat: number; lon: number }
+interface RegisterIn {
+  id?: string;
+  kind: 'fcm' | 'web';
+  token?: string;                                  // FCM
+  subscription?: { endpoint: string; keys: { p256dh: string; auth: string } }; // Web Push
+  zones: ZoneIn[];
+}
+
+/** Enregistre ou met à jour un appareil et remplace ses zones. Renvoie son identifiant. */
+export async function register(env: Env, body: RegisterIn) {
+  const endpoint = body.kind === 'fcm' ? body.token : body.subscription?.endpoint;
+  if (!endpoint || endpoint.length > 1000) throw new Error('jeton ou abonnement manquant');
+  const zones = (body.zones ?? [])
+    .filter((z) => Number.isFinite(z.lat) && Number.isFinite(z.lon) && z.lat > 18 && z.lat < 38 && z.lon > -9 && z.lon < 12.5) // Algérie
+    .slice(0, MAX_ZONES);
+  const now = Math.floor(Date.now() / 1000);
+  const existing = await env.DB.prepare('SELECT id FROM device WHERE endpoint = ? OR id = ?').bind(endpoint, body.id ?? '').first<{ id: string }>();
+  const id = existing?.id ?? crypto.randomUUID();
+  const stmts = [
+    env.DB.prepare(`INSERT INTO device (id, kind, endpoint, p256dh, auth, created, last_seen) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, last_seen = excluded.last_seen`)
+      .bind(id, body.kind, endpoint, body.subscription?.keys.p256dh ?? null, body.subscription?.keys.auth ?? null, now, now),
+    env.DB.prepare('DELETE FROM zone WHERE device_id = ?').bind(id),
+    ...zones.map((z) => {
+      const lat = round1km(z.lat), lon = round1km(z.lon);
+      return env.DB.prepare('INSERT INTO zone (device_id, slot, name, lat, lon, gh5) VALUES (?,?,?,?,?,?)')
+        .bind(id, String(z.slot).slice(0, 20), String(z.name).slice(0, 60), lat, lon, geohash(lat, lon, 5));
+    }),
+  ];
+  await env.DB.batch(stmts);
+  return { id, zones: zones.length };
+}
+
+export async function unregister(env: Env, id: string) {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM zone WHERE device_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM sent WHERE device_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM device WHERE id = ?').bind(id),
+  ]);
+}
+
+type AlertsFor = (lat: number, lon: number) => Promise<Alert[]>;
+
+/** Cron : calcule les alertes par cellule et notifie chaque appareil une seule fois par alerte et niveau. */
+export async function runAlerts(env: Env, alertsFor: AlertsFor) {
+  const { results: cells } = await env.DB.prepare(
+    'SELECT gh5, AVG(lat) AS lat, AVG(lon) AS lon FROM zone GROUP BY gh5 LIMIT 400').all<{ gh5: string; lat: number; lon: number }>();
+  const keys = await vapid(env);
+  let sent = 0, dead = 0;
+  for (const c of cells) {
+    const alerts = await alertsFor(c.lat, c.lon).catch(() => [] as Alert[]);
+    if (!alerts.length) continue;
+    const { results: targets } = await env.DB.prepare(
+      `SELECT z.device_id, z.name, d.kind, d.endpoint, d.p256dh, d.auth
+       FROM zone z JOIN device d ON d.id = z.device_id WHERE z.gh5 = ?`).bind(c.gh5)
+      .all<{ device_id: string; name: string; kind: string; endpoint: string; p256dh: string | null; auth: string | null }>();
+    for (const a of alerts) {
+      const key = `${c.gh5}:${a.id}:${a.level}`;
+      for (const t of targets) {
+        const done = await env.DB.prepare('INSERT OR IGNORE INTO sent (device_id, alert_key, sent_at) VALUES (?,?,?)')
+          .bind(t.device_id, key, Math.floor(Date.now() / 1000)).run();
+        if (!done.meta.changes) continue; // déjà prévenu (autre zone de la même cellule ou passage précédent)
+        const title = `${a.title} · ${t.name}`;
+        const body = `${a.message} (vigilance ${a.level})`;
+        let status = 0;
+        try {
+          if (t.kind === 'fcm') {
+            if (!env.FCM_SERVICE_ACCOUNT) continue;
+            status = await sendFcm(env.FCM_SERVICE_ACCOUNT, t.endpoint, title, body, { type: a.type, level: a.level }, { urgency: a.level === 'jaune' ? 'normal' : 'high', ttl: 6 * 3600, tag: key });
+          } else if (t.p256dh && t.auth) {
+            status = await sendPush({ endpoint: t.endpoint, p256dh: t.p256dh, auth: t.auth },
+              JSON.stringify({ title: `DZ Météo · ${title}`, body, tag: key }), keys, { ttl: 6 * 3600, urgency: 'high', topic: a.id });
+          }
+        } catch { status = 0; }
+        if (status === 201 || status === 200) sent++;
+        else if (status === 404 || status === 410) { dead++; await unregister(env, t.device_id); }
+        else await env.DB.prepare('DELETE FROM sent WHERE device_id = ? AND alert_key = ?').bind(t.device_id, key).run(); // réessai au prochain passage
+      }
+    }
+  }
+  await env.DB.prepare('DELETE FROM sent WHERE sent_at < ?').bind(Math.floor(Date.now() / 1000) - 7 * 86400).run();
+  return { cells: cells.length, sent, dead };
+}

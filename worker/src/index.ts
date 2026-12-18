@@ -4,7 +4,10 @@ import { MODELS, VARS, OMResponse, blendHourly, dailyFromHourly, perModel, weigh
 export interface Env {
   DB: D1Database;
   ASSETS?: Fetcher;
+  FCM_SERVICE_ACCOUNT?: string;
 }
+
+import { register, unregister, runAlerts, vapid } from './push';
 
 const OM = 'https://api.open-meteo.com/v1/forecast';
 const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -17,7 +20,8 @@ const LOCAL_PLACES = [
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
 };
 const json = (data: unknown, status = 200, maxAge = 600) =>
   new Response(JSON.stringify(data), {
@@ -169,6 +173,9 @@ export default {
         const name = near && near.d < 4 ? near.p.name : r.locality || r.city || 'Ma position';
         return json({ name, region: r.principalSubdivision ?? '', country: r.countryCode ?? '' }, 200, 86400);
       }
+      if (url.pathname === '/api/push/key') return json({ publicKey: (await vapid(env)).publicKey, fcm: !!env.FCM_SERVICE_ACCOUNT }, 200, 3600);
+      if (url.pathname === '/api/push/register' && req.method === 'POST') return json(await register(env, await req.json()), 200, 0);
+      if (url.pathname.startsWith('/api/push/') && req.method === 'DELETE') { await unregister(env, url.pathname.split('/').pop()!); return json({ ok: true }, 200, 0); }
       if (url.pathname === '/api/scores') {
         const { results } = await env.DB.prepare('SELECT icao, model, ROUND(mae,2) AS mae, n, updated FROM score ORDER BY icao, mae').all();
         return json({ results }, 200, 300);
@@ -182,6 +189,9 @@ export default {
   },
 
   async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(verify(env));
+    ctx.waitUntil((async () => {
+      await verify(env).catch((e) => console.error('verify', e));
+      console.log('alertes', await runAlerts(env, async (lat, lon) => (await forecast(env, lat, lon)).alerts));
+    })());
   },
 };

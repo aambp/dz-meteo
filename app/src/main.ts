@@ -2,8 +2,9 @@ import './style.css';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { Geolocation } from '@capacitor/geolocation';
+import { PushNotifications } from '@capacitor/push-notifications';
 
-type City = { name: string; lat: number; lon: number; region?: string; gps?: boolean };
+type City = { name: string; lat: number; lon: number; region?: string; gps?: boolean; alert?: boolean };
 type Hour = { time: string; temp: number; feels: number; tmin: number; tmax: number; humidity: number; precip: number; prob: number; code: number; wind: number; gust: number; dir: number; spread: number };
 type Day = { date: string; tmin: number; tmax: number; precip: number; prob: number; code: number; gust: number; confidence: string };
 type Alert = { id: string; type: string; level: 'jaune' | 'orange' | 'rouge'; title: string; message: string; start: string; prob: number };
@@ -15,7 +16,8 @@ type Forecast = {
 
 const NATIVE = Capacitor.isNativePlatform();
 const API = NATIVE ? (import.meta.env.VITE_API_URL ?? 'https://meteo.amn-conseil.fr') : '';
-const Bridge = registerPlugin<{ refresh(): Promise<void>; notifications(o: { enabled: boolean }): Promise<{ granted: boolean }> }>('WidgetBridge');
+const Bridge = registerPlugin<{ refresh(): Promise<void>; hasFirebase(): Promise<{ value: boolean }> }>('WidgetBridge');
+const MAX_ZONES = 5;
 const DEFAULTS: City[] = [
   { name: 'Akbou', lat: 36.4571, lon: 4.5341, region: 'Wilaya de Béjaïa' },
   { name: 'Beni Zikki', lat: 36.5649, lon: 4.5053, region: 'Wilaya de Tizi Ouzou' },
@@ -59,7 +61,8 @@ async function load() {
   const raw = await get('cities');
   cities = raw ? JSON.parse(raw) : DEFAULTS.slice();
   current = Number(await get('current')) || 0;
-  notifOn = (await get('notif_on')) !== '0';
+  const n = await get('notif_on');
+  notifOn = n ? n !== '0' : NATIVE; // sur le site : activées au clic sur 🔔
   if (!(await get('seed_v2'))) {
     if (!cities.some((c) => c.name === 'Beni Zikki')) cities.splice(1, 0, DEFAULTS[1]);
     await set('seed_v2', '1');
@@ -78,6 +81,7 @@ async function save() {
   const a = cities.find((x) => x.gps) ?? c;
   if (a) await set('alert_pos', JSON.stringify({ name: a.name, lat: a.lat, lon: a.lon, api: base }));
   if (Capacitor.getPlatform() === 'android') Bridge.refresh().catch(() => {});
+  pushSync(false);
 }
 
 // ---------- API ----------
@@ -111,6 +115,7 @@ async function locate(select: boolean) {
 
 // ---------- Rendu ----------
 function renderCities() {
+  renderZones();
   $('cities').innerHTML = cities.map((c, i) =>
     `<button class="chip ${i === current ? 'on' : ''}" data-i="${i}">${c.gps ? '📍 ' : ''}${esc(c.name)}${i === current && !c.gps ? ` <span class="x" data-del="${i}">×</span>` : ''}</button>`).join('');
   $('btn-notif').textContent = notifOn ? '🔔' : '🔕';
@@ -167,7 +172,6 @@ function render(c: City, f: Forecast) {
     ? `Poids calés sur les observations de ${f.reference.name} (${f.reference.km} km). Mis à jour ${hm}.`
     : `Pas de station de référence proche : poids égaux. Mis à jour ${hm}.`;
 
-  webNotify(c, f.alerts ?? []);
 }
 
 /** Détail heure par heure d'une journée (clic sur la ligne). */
@@ -195,20 +199,71 @@ function toggleDay(date: string) {
   box.previousElementSibling?.classList.add('open');
 }
 
-/** Notification navigateur (site/PWA) pendant que l'appli est ouverte ; sur Android, c'est le service natif. */
-async function webNotify(c: City, alerts: Alert[]) {
-  if (NATIVE || !notifOn || !('Notification' in window) || Notification.permission !== 'granted') return;
-  const seen = new Set<string>(JSON.parse((await get('notified')) ?? '[]'));
-  for (const a of alerts) {
-    const id = `${c.lat},${c.lon}:${a.id}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const reg = await navigator.serviceWorker?.getRegistration();
-    const body = `${c.name} — ${a.message}`;
-    if (reg) reg.showNotification(`DZ Météo · ${a.title}`, { body, icon: '/icon-192.png', tag: id });
-    else new Notification(`DZ Météo · ${a.title}`, { body, icon: '/icon-192.png' });
-  }
-  await set('notified', JSON.stringify([...seen].slice(-100)));
+// ---------- Alertes poussées (modèle Firely) ----------
+/** Zones surveillées : position GPS (arrondie côté serveur à ~1 km) + villes favorites cochées, 5 au maximum. */
+function alertZones() {
+  const out: { slot: string; name: string; lat: number; lon: number }[] = [];
+  const g = cities.find((c) => c.gps);
+  if (g) out.push({ slot: 'gps', name: g.name, lat: g.lat, lon: g.lon });
+  cities.forEach((c, i) => { if (!c.gps && c.alert !== false) out.push({ slot: `f${i}`, name: c.name, lat: c.lat, lon: c.lon }); });
+  return out.slice(0, MAX_ZONES);
+}
+
+function renderZones() {
+  const on = new Set(alertZones().map((z) => z.name));
+  const full = alertZones().length >= MAX_ZONES;
+  $('zones').innerHTML = !notifOn
+    ? '<p class="muted small">Alertes désactivées (🔔 en haut pour les activer).</p>'
+    : cities.map((c, i) => `
+      <label class="zone"><input type="checkbox" data-z="${i}" ${c.gps ? 'checked disabled' : on.has(c.name) ? 'checked' : ''} ${!on.has(c.name) && full ? 'disabled' : ''}/>
+      ${c.gps ? '📍 ' : ''}${esc(c.name)}</label>`).join('') +
+      `<p class="muted small">Jusqu'à ${MAX_ZONES} lieux. Aucune position suivie en continu : votre position n'est mise à jour qu'à l'ouverture de l'appli, arrondie à ~1 km.</p>`;
+}
+
+let tokenP: Promise<string> | null = null;
+function fcmToken(): Promise<string> {
+  if (!tokenP) tokenP = new Promise((res, rej) => {
+    PushNotifications.addListener('registration', (t) => res(t.value));
+    PushNotifications.addListener('registrationError', (e) => { tokenP = null; rej(e); });
+    PushNotifications.addListener('pushNotificationReceived', () => refresh());
+    PushNotifications.register();
+  });
+  return tokenP;
+}
+const b64ToU8 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+
+/** Enregistre l'appareil et ses zones auprès du serveur. `ask` : on peut afficher la demande d'autorisation. */
+async function pushSync(ask: boolean) {
+  if (!notifOn) return;
+  try {
+    let body: Record<string, unknown>;
+    if (NATIVE) {
+      if (!(await Bridge.hasFirebase().catch(() => ({ value: false }))).value) return;
+      let p = await PushNotifications.checkPermissions();
+      if (p.receive !== 'granted' && (ask || p.receive === 'prompt' || p.receive === 'prompt-with-rationale')) p = await PushNotifications.requestPermissions();
+      if (p.receive !== 'granted') return;
+      await PushNotifications.createChannel({ id: 'alertes', name: 'Alertes météo', description: 'Neige, orages, fortes pluies, vent, chaleur, gel', importance: 5, visibility: 1 }).catch(() => {});
+      body = { kind: 'fcm', token: await fcmToken() };
+    } else {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+      if (Notification.permission !== 'granted') {
+        if (!ask || (await Notification.requestPermission()) !== 'granted') return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        const { publicKey } = await api<{ publicKey: string }>('/api/push/key');
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey) });
+      }
+      const j = sub.toJSON();
+      body = { kind: 'web', subscription: { endpoint: j.endpoint, keys: j.keys } };
+    }
+    const r = await fetch(`${API}/api/push/register`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, id: await get('push_id'), zones: alertZones() }),
+    }).then((x) => x.json());
+    if (r.id) await set('push_id', r.id);
+  } catch (e) { console.warn('alertes', e); }
 }
 
 async function refresh() {
@@ -238,17 +293,22 @@ $('daily').addEventListener('click', (e) => {
 
 $('btn-notif').addEventListener('click', async () => {
   notifOn = !notifOn;
-  if (notifOn) {
-    if (NATIVE && Capacitor.getPlatform() === 'android') {
-      const r = await Bridge.notifications({ enabled: true }).catch(() => ({ granted: false }));
-      if (!r.granted) notifOn = false;
-    } else if ('Notification' in window && Notification.permission !== 'granted') {
-      notifOn = (await Notification.requestPermission()) === 'granted';
-    }
-  } else if (NATIVE) Bridge.notifications({ enabled: false }).catch(() => {});
   await set('notif_on', notifOn ? '1' : '0');
-  renderCities();
-  if (notifOn && last) webNotify(cities[current], last.alerts ?? []);
+  if (notifOn) await pushSync(true);
+  else {
+    const id = await get('push_id');
+    if (id) fetch(`${API}/api/push/${id}`, { method: 'DELETE' }).catch(() => {});
+    await Preferences.remove({ key: 'push_id' });
+  }
+  renderCities(); renderZones();
+});
+
+$('zones').addEventListener('change', async (e) => {
+  const el = e.target as HTMLInputElement;
+  const c = cities[+el.dataset.z!];
+  if (!c) return;
+  c.alert = el.checked;
+  await save(); renderZones();
 });
 
 const dlg = $<HTMLDialogElement>('search');

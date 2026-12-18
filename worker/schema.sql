@@ -49,3 +49,10 @@ INSERT OR IGNORE INTO station (icao, name, lat, lon) VALUES
 ('DAUB','Biskra',0,0),('DAUG','Ghardaïa',0,0),('DAUO','El Oued',0,0),('DAUH','Hassi Messaoud',0,0),('DAUU','Ouargla',0,0),('DAUK','Touggourt',0,0),('DAUL','Laghouat',0,0),
 ('DAUA','Adrar',0,0),('DAUT','Timimoun',0,0),('DAUI','In Salah',0,0),('DAUZ','In Amenas',0,0),('DAUE','El Goléa',0,0),
 ('DAOR','Béchar',0,0),('DAOF','Tindouf',0,0),('DAAT','Tamanrasset',0,0),('DAAJ','Djanet',0,0),('DATM','Bordj Badji Mokhtar',0,0),('DAAP','Illizi',0,0);
+
+-- Alertes poussées (modèle Firely)
+CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS device (id TEXT PRIMARY KEY, kind TEXT NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT, auth TEXT, created INTEGER NOT NULL, last_seen INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS zone (device_id TEXT NOT NULL, slot TEXT NOT NULL, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, gh5 TEXT NOT NULL, PRIMARY KEY (device_id, slot));
+CREATE INDEX IF NOT EXISTS zone_gh5 ON zone (gh5);
+CREATE TABLE IF NOT EXISTS sent (device_id TEXT NOT NULL, alert_key TEXT NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (device_id, alert_key));
