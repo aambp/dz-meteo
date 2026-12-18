@@ -40,7 +40,7 @@
   <main id="tab-map" class="tab" hidden>
     <div class="maptools">
       <div class="seg" id="layers">
-        <button data-layer="rain" class="on" data-i18n="layer_rain">Pluie prévue</button>
+        <button data-layer="rain" class="on" data-i18n="layer_rain">Radar pluie</button>
         <button data-layer="temp" data-i18n="layer_temp">Températures</button>
         <button data-layer="radar" data-i18n="layer_radar">Radar</button>
         <button data-layer="reports" data-i18n="layer_reports">Signalements</button>
@@ -49,7 +49,7 @@
     <div id="map"></div>
     <div class="timebar" id="timebar">
       <button id="play" class="icon-btn ghost" aria-label="lecture">▶</button>
-      <input type="range" id="hour" min="0" max="24" value="0" />
+      <input type="range" id="hour" min="0" max="100" value="8" />
       <span id="hourlbl" class="small"></span>
     </div>
     <p id="mapnote" class="muted small pad"></p>

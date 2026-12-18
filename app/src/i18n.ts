@@ -12,7 +12,7 @@ const fr = {
   error_load: 'Impossible de charger la météo ({e}).', add_hint: 'Ajoutez une ville avec ＋',
   tab_weather: 'Météo', tab_map: 'Carte', tab_more: 'Plus',
   now_rain_at: '🌧️ Pluie vers {t}', now_raining_until: '🌧️ Il pleut, fin vers {t}', now_raining: '🌧️ Il pleut, au moins 3 h encore', now_dry: '☀️ Pas de pluie dans les 3 h',
-  layer_rain: 'Pluie prévue', layer_temp: 'Températures', layer_radar: 'Radar', layer_reports: 'Signalements', hour_now: 'maintenant',
+  layer_rain: 'Radar pluie', layer_temp: 'Températures', layer_radar: 'Radar observé', layer_reports: 'Signalements', hour_now: 'maintenant',
   radar_note: 'Radar RainViewer : couverture très partielle en Algérie (2 dernières heures).',
   report_btn: '📣 Signaler la météo ici', report_title: 'Quel temps fait-il chez vous ?', report_sent: 'Merci, signalement envoyé !', report_need_gps: 'Activez la localisation pour signaler.',
   reports_near: 'Signalements récents autour de vous', reports_none: 'Aucun signalement récent à moins de 30 km.',
@@ -33,6 +33,7 @@ const fr = {
   w_heavyrain: 'Forte pluie', w_freezing: 'Pluie verglaçante', w_snow: 'Neige', w_heavysnow: 'Forte neige', w_showers: 'Averses', w_storm: 'Orage', w_hail: 'Orage avec grêle',
   tab_vig: 'Vigilance', v_note: 'Vigilance calculée par DZ Météo (7 modèles, 72 h) · mise à jour {h}. Pour les consignes officielles, suivez l’ONM.', v_none: 'Aucune vigilance en cours en Algérie.', v_none_one: 'Pas de vigilance.', share: 'Partager', copied: 'Copié dans le presse-papiers',
   upd_title: 'Mise à jour disponible ({v})', upd_btn: 'Installer', upd_later: 'Plus tard', upd_web: 'Nouvelle version de DZ Météo', upd_reload: 'Recharger',
+  layer_sat: 'Satellite', past: 'passé', rain_note: 'Radar de prévision : pluie des 7 modèles, au quart d’heure, de −2 h à +24 h.', sat_note: 'Pluie observée par satellite (NASA GPM IMERG), avec ~5 h de retard.',
   min_ago: 'il y a {v} min',
 };
 type Dict = typeof fr;
@@ -48,7 +49,7 @@ const ar: Dict = {
   error_load: 'تعذّر تحميل الطقس ({e}).', add_hint: 'أضف مدينة بـ ＋',
   tab_weather: 'الطقس', tab_map: 'الخريطة', tab_more: 'المزيد',
   now_rain_at: '🌧️ مطر حوالي {t}', now_raining_until: '🌧️ تمطر، تتوقف حوالي {t}', now_raining: '🌧️ تمطر، 3 ساعات على الأقل', now_dry: '☀️ لا مطر خلال 3 ساعات',
-  layer_rain: 'الأمطار المتوقعة', layer_temp: 'درجات الحرارة', layer_radar: 'الرادار', layer_reports: 'البلاغات', hour_now: 'الآن',
+  layer_rain: 'رادار الأمطار', layer_temp: 'درجات الحرارة', layer_radar: 'الرادار المرصود', layer_reports: 'البلاغات', hour_now: 'الآن',
   radar_note: 'رادار RainViewer: تغطية جزئية جداً في الجزائر (آخر ساعتين).',
   report_btn: '📣 أبلغ عن الطقس هنا', report_title: 'كيف الطقس عندك؟', report_sent: 'شكراً، تم الإرسال!', report_need_gps: 'فعّل تحديد الموقع للإبلاغ.',
   reports_near: 'بلاغات حديثة بالقرب منك', reports_none: 'لا بلاغات حديثة في حدود 30 كم.',
@@ -69,6 +70,7 @@ const ar: Dict = {
   w_heavyrain: 'مطر غزير', w_freezing: 'مطر متجمد', w_snow: 'ثلج', w_heavysnow: 'ثلج كثيف', w_showers: 'زخات', w_storm: 'عاصفة رعدية', w_hail: 'عاصفة مع برد',
   tab_vig: 'اليقظة', v_note: 'يقظة محسوبة من DZ Météo (7 نماذج، 72 ساعة) · تحديث {h}. للتعليمات الرسمية تابع الديوان الوطني للأرصاد الجوية.', v_none: 'لا توجد يقظة حالياً في الجزائر.', v_none_one: 'لا يقظة.', share: 'مشاركة', copied: 'تم النسخ',
   upd_title: 'تحديث متوفر ({v})', upd_btn: 'تثبيت', upd_later: 'لاحقاً', upd_web: 'إصدار جديد من DZ Météo', upd_reload: 'إعادة التحميل',
+  layer_sat: 'القمر الصناعي', past: 'ماضٍ', rain_note: 'رادار التوقعات: أمطار النماذج كل ربع ساعة، من −2 س إلى +24 س.', sat_note: 'أمطار مرصودة بالقمر الصناعي (NASA GPM IMERG) بتأخر ~5 ساعات.',
   min_ago: 'منذ {v} د',
 };
 
@@ -83,7 +85,7 @@ const kab: Dict = {
   error_load: 'Ur yezmir ara ad d-yali usemmaḍ ({e}).', add_hint: 'Rnu taddart s ＋',
   tab_weather: 'Tagnawt', tab_map: 'Takarḍa', tab_more: 'Ugar',
   now_rain_at: '🌧️ Ageffur ɣer {t}', now_raining_until: '🌧️ Yekkat ugeffur, ad yeḥbes ɣer {t}', now_raining: '🌧️ Yekkat ugeffur, ugar n 3 n yisragen', now_dry: '☀️ Ulac ageffur deg 3 n yisragen',
-  layer_rain: 'Ageffur', layer_temp: 'Tazɣelt', layer_radar: 'Radar', layer_reports: 'Imesli', hour_now: 'tura',
+  layer_rain: 'Radar n ugeffur', layer_temp: 'Tazɣelt', layer_radar: 'Radar yettwaẓren', layer_reports: 'Imesli', hour_now: 'tura',
   radar_note: 'Radar RainViewer : ur yeččur ara di Lezzayer (2 n yisragen ineggura).',
   report_btn: '📣 Ini-d tagnawt dagi', report_title: 'Amek i tella tagnawt ɣur-k ?', report_sent: 'Tanemmirt, yettwazen !', report_need_gps: 'Rmed adig akken ad d-tiniḍ.',
   reports_near: 'Imesli imaynuten qerben ɣur-k', reports_none: 'Ulac imesli deg 30 km.',
@@ -104,6 +106,7 @@ const kab: Dict = {
   w_heavyrain: 'Ageffur aṭas', w_freezing: 'Ageffur d ugris', w_snow: 'Adfel', w_heavysnow: 'Adfel aṭas', w_showers: 'Ageffur s tikkal', w_storm: 'Ajajiḥ', w_hail: 'Ajajiḥ d ubruri',
   tab_vig: 'Aɣtal', v_note: 'Aɣtal yettwaḥseb sɣur DZ Météo (7 n yimudam, 72 isr.) · aleqqem {h}. I yiwellihen unṣiben, ḍfer ONM.', v_none: 'Ulac aɣtal tura di Lezzayer.', v_none_one: 'Ulac aɣtal.', share: 'Bḍu', copied: 'Yettwanɣel',
   upd_title: 'Aleqqem yella ({v})', upd_btn: 'Sebded', upd_later: 'Ticki', upd_web: 'Lqem amaynut n DZ Météo', upd_reload: 'Ales asali',
+  layer_sat: 'Asatellit', past: 'yezri', rain_note: 'Radar n tezrawt : ageffur n yimudam, yal rbeɛ n usrag, seg −2 isr. ɣer +24 isr.', sat_note: 'Ageffur yettwaẓren s usatellit (NASA GPM IMERG), ~5 isr. n leɛḍil.',
   min_ago: '{v} n tesdidin aya',
 };
 

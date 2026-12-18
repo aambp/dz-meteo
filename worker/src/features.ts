@@ -114,26 +114,41 @@ export const CITIES: [string, number, number][] = [
   ['Sidi Bel Abbès', 35.19, -0.63], ['Mascara', 35.397, 0.14], ['Khenchela', 35.436, 7.143], ['Hassi Messaoud', 31.68, 6.07],
 ];
 
-/** Grille régulière (0,75° au nord, 2° au sud) + villes ; prévisions horaires sur 24 h. */
-export async function mapData() {
-  const pts: { name?: string; lat: number; lon: number }[] = CITIES.map(([name, lat, lon]) => ({ name, lat, lon }));
-  for (let lat = 34; lat <= 37.25; lat += 0.75) for (let lon = -2; lon <= 8.75; lon += 0.75) pts.push({ lat: +lat.toFixed(2), lon: +lon.toFixed(2) });
-  for (let lat = 20; lat < 34; lat += 2) for (let lon = -8; lon <= 11; lon += 2) pts.push({ lat, lon });
-  const out: { name?: string; lat: number; lon: number; t: number[]; p: number[]; c: number[] }[] = [];
-  let times: string[] = [];
-  // par paquets de 150 points (longueur d'URL), cache 3 h pour ménager le quota Open-Meteo
+export interface Grid { lat0: number; lon0: number; dlat: number; dlon: number; nlat: number; nlon: number; p: number[][] }
+
+async function fetchPoints(pts: { lat: number; lon: number }[], vars: string, extra: string, ttl: number) {
+  const out: { time: string[]; [k: string]: any }[] = [];
   for (let k = 0; k < pts.length; k += 150) {
     const chunk = pts.slice(k, k + 150);
-    const u = `${OM}?latitude=${chunk.map((p) => p.lat).join(',')}&longitude=${chunk.map((p) => p.lon).join(',')}`
-      + `&hourly=temperature_2m,precipitation,weather_code&forecast_hours=25&timezone=${TZ}`;
-    const arr = await getJson<{ hourly: { time: string[]; temperature_2m: number[]; precipitation: number[]; weather_code: number[] } }[]>(u, 10800);
-    const list = Array.isArray(arr) ? arr : [arr];
-    list.forEach((r, i) => {
-      times = r.hourly.time;
-      out.push({ ...chunk[i], t: r.hourly.temperature_2m.map((x) => Math.round(x)), p: r.hourly.precipitation.map((x) => r1(x) ?? 0), c: r.hourly.weather_code });
-    });
+    const u = `${OM}?latitude=${chunk.map((p) => p.lat).join(',')}&longitude=${chunk.map((p) => p.lon).join(',')}&hourly=${vars}${extra}&timezone=${TZ}`;
+    const arr = await getJson<any>(u, ttl);
+    for (const r of Array.isArray(arr) ? arr : [arr]) out.push(r.hourly);
   }
-  return { times, points: out };
+  return out;
+}
+
+async function grid(lat0: number, lat1: number, lon0: number, lon1: number, step: number, times: { v: string[] }): Promise<Grid> {
+  const nlat = Math.round((lat1 - lat0) / step) + 1, nlon = Math.round((lon1 - lon0) / step) + 1;
+  const pts: { lat: number; lon: number }[] = [];
+  for (let i = 0; i < nlat; i++) for (let j = 0; j < nlon; j++) pts.push({ lat: +(lat1 - i * step).toFixed(2), lon: +(lon0 + j * step).toFixed(2) }); // ligne 0 = nord
+  const res = await fetchPoints(pts, 'precipitation', '&past_hours=2&forecast_hours=24', 7200);
+  times.v = res[0]?.time ?? [];
+  const p = times.v.map((_, h) => res.map((r) => Math.round((r.precipitation[h] ?? 0) * 10) / 10));
+  return { lat0: lat1, lon0, dlat: step, dlon: step, nlat, nlon, p };
+}
+
+/** Carte : villes (températures, temps) + 2 grilles régulières de pluie (nord 0,5°, sud 1,5°) pour l'animation façon radar. */
+export async function mapData() {
+  const cityPts = CITIES.map(([name, lat, lon]) => ({ name, lat, lon }));
+  const cityRes = await fetchPoints(cityPts, 'temperature_2m,precipitation,weather_code', '&past_hours=2&forecast_hours=24', 7200);
+  const tt = { v: [] as string[] };
+  const [north, south] = await Promise.all([grid(32, 37.5, -2.5, 9, 0.5, tt), grid(19, 32, -9, 12, 1.5, { v: [] })]);
+  const nowIdx = Math.max(0, tt.v.findIndex((t) => t.slice(0, 13) === new Date(Date.now() + 3600e3).toISOString().slice(0, 13)));
+  return {
+    times: tt.v, now: nowIdx,
+    points: cityPts.map((c, i) => ({ ...c, t: cityRes[i].temperature_2m.map((x: number) => Math.round(x)), p: cityRes[i].precipitation.map((x: number) => r1(x) ?? 0), c: cityRes[i].weather_code })),
+    grids: [north, south],
+  };
 }
 
 // ---------- Fiabilité des modèles près de chez soi ----------

@@ -142,3 +142,5 @@ header, nav.cities, main, .card { position: relative; z-index: 1; }
 .upd { position: fixed; left: 12px; right: 12px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 2500; background: #fff; color: #15254a; border-radius: 16px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; box-shadow: 0 6px 24px #0008; animation: fadein .3s ease both; font-size: 14px; }
 .upd button { border: 0; border-radius: 12px; padding: 8px 12px; font-weight: 600; margin-inline-start: 6px; }
 .upd .go { background: var(--teal); color: #fff; } .upd .later { background: #e8edf7; color: #15254a; }
+.dotcity i { display: block; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0008; }
+.leaflet-image-layer { image-rendering: auto; }

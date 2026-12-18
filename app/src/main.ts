@@ -345,8 +345,10 @@ async function pushSync(ask: boolean) {
 
 // ---------- Onglet Carte ----------
 type MapPoint = { name?: string; lat: number; lon: number; t: number[]; p: number[]; c: number[] };
+type Grid = { lat0: number; lon0: number; dlat: number; dlon: number; nlat: number; nlon: number; p: number[][] };
 let map: L.Map | null = null;
-let mapData: { times: string[]; points: MapPoint[] } | null = null;
+let mapData: { times: string[]; now: number; points: MapPoint[]; grids: Grid[] } | null = null;
+let rasters: L.ImageOverlay[] = [];
 let layer = 'rain';
 let overlay: L.LayerGroup | null = null;
 let radar: L.TileLayer | null = null;
@@ -367,8 +369,50 @@ function initMap() {
 
 async function loadMap() {
   try { mapData = await api('/api/map'); } catch { mapData = null; }
+  const r = $('hour') as HTMLInputElement;
+  if (mapData) { r.max = String((mapData.times.length - 1) * 4); r.value = String(mapData.now * 4); }
   drawLayer();
 }
+
+// Échelle de couleurs façon radar (mm/h) — transparent sous 0,05 mm
+const RADAR: [number, [number, number, number, number]][] = [
+  [0.05, [120, 190, 255, 110]], [0.3, [60, 150, 255, 170]], [1, [30, 200, 120, 200]], [2, [250, 230, 60, 215]],
+  [4, [255, 150, 40, 225]], [8, [240, 50, 50, 235]], [15, [210, 40, 220, 245]],
+];
+function radarRGBA(mm: number): [number, number, number, number] {
+  let c: [number, number, number, number] = [0, 0, 0, 0];
+  for (const [th, col] of RADAR) if (mm >= th) c = col;
+  return c;
+}
+
+/** Image d'une grille pour un instant fractionnaire (interpolation entre 2 heures), lissée par le navigateur. */
+function gridImage(g: Grid, f: number): string {
+  const h0 = Math.floor(f), h1 = Math.min(g.p.length - 1, h0 + 1), w = f - h0;
+  const src = document.createElement('canvas'); src.width = g.nlon; src.height = g.nlat;
+  const ctx = src.getContext('2d')!; const img = ctx.createImageData(g.nlon, g.nlat);
+  for (let i = 0; i < g.nlat * g.nlon; i++) {
+    const mm = (g.p[h0]?.[i] ?? 0) * (1 - w) + (g.p[h1]?.[i] ?? 0) * w;
+    const [r, gg, b, a] = radarRGBA(mm);
+    img.data.set([r, gg, b, a], i * 4);
+  }
+  ctx.putImageData(img, 0, 0);
+  const big = document.createElement('canvas'); big.width = g.nlon * 16; big.height = g.nlat * 16;
+  const bx = big.getContext('2d')!; bx.imageSmoothingEnabled = true; bx.imageSmoothingQuality = 'high';
+  bx.filter = 'blur(6px)';
+  bx.drawImage(src, 0, 0, big.width, big.height);
+  return big.toDataURL();
+}
+
+function drawRasters(f: number) {
+  if (!map || !mapData) return;
+  mapData.grids.forEach((g, k) => {
+    const url = gridImage(g, f);
+    const bounds = L.latLngBounds([g.lat0 - (g.nlat - 0.5) * g.dlat, g.lon0 - g.dlon / 2], [g.lat0 + g.dlat / 2, g.lon0 + (g.nlon - 0.5) * g.dlon]);
+    if (rasters[k]) rasters[k].setUrl(url).setBounds(bounds);
+    else rasters[k] = L.imageOverlay(url, bounds, { opacity: 0.85, interactive: false }).addTo(map!);
+  });
+}
+function clearRasters() { rasters.forEach((r) => r.remove()); rasters = []; }
 
 const rainColor = (mm: number) => (mm >= 10 ? '#d63aff' : mm >= 5 ? '#ff3b3b' : mm >= 2 ? '#ff9b2f' : mm >= 1 ? '#ffe14d' : mm >= 0.3 ? '#3fd3ff' : mm >= 0.1 ? '#2a87c9' : '');
 const tempColor = (x: number) => (x <= -5 ? '#7b61ff' : x <= 0 ? '#4f8cff' : x <= 8 ? '#3fc2ff' : x <= 15 ? '#2aa39c' : x <= 22 ? '#9bd25b' : x <= 28 ? '#ffd84d' : x <= 34 ? '#ff9a3c' : x <= 40 ? '#ff5a5a' : '#b0124a');
@@ -377,24 +421,39 @@ function drawLayer() {
   if (!map || !overlay) return;
   overlay.clearLayers();
   if (radar) { map.removeLayer(radar); radar = null; }
-  const h = +($('hour') as HTMLInputElement).value;
+  if (layer !== 'rain') clearRasters();
+  const step = +($('hour') as HTMLInputElement).value;
   $('timebar').hidden = layer === 'reports';
-  $('mapnote').textContent = layer === 'radar' ? t('radar_note') : '';
-  if (layer === 'radar') { drawRadar(h); return; }
+  $('mapnote').textContent = layer === 'radar' ? t('radar_note') : layer === 'sat' ? t('sat_note') : layer === 'rain' ? t('rain_note') : '';
+  if (layer === 'radar') { drawRadar(step); return; }
+  if (layer === 'sat') { drawSat(); return; }
   if (layer === 'reports') { drawReports(); return; }
   if (!mapData) return;
-  const tm = mapData.times[h] ?? '';
-  $('hourlbl').textContent = h === 0 ? t('hour_now') : `${tm.slice(8, 10)}/${tm.slice(5, 7)} ${tm.slice(11, 13)}h`;
-  for (const p of mapData.points) {
-    if (layer === 'rain') {
-      const mm = p.p[h] ?? 0, col = rainColor(mm);
-      if (!p.name && col) L.circle([p.lat, p.lon], { radius: p.lat > 33.5 ? 42000 : 110000, stroke: false, fillColor: col, fillOpacity: 0.45 }).addTo(overlay);
-      if (p.name) L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'mlabel', html: `<span>${ico(p.c[h])}</span>`, iconSize: [26, 26] }) }).bindTooltip(`${p.name} · ${mm} mm`).addTo(overlay);
-    } else if (p.name) {
-      const x = p.t[h];
-      L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'tlabel', html: `<b style="background:${tempColor(x)}">${x}°</b>`, iconSize: [34, 20] }) }).bindTooltip(p.name).addTo(overlay);
-    }
+  const f = step / 4, h = Math.round(f);
+  const tm = mapData.times[Math.floor(f)] ?? '';
+  const min = String((step % 4) * 15).padStart(2, '0');
+  const rel = step - mapData.now * 4;
+  $('hourlbl').textContent = `${tm.slice(11, 13)}:${min}${rel === 0 ? ' · ' + t('hour_now') : rel < 0 ? ' · ' + t('past') : ''}`;
+  if (layer === 'rain') {
+    drawRasters(f);
+    for (const p of mapData.points) L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'dotcity', html: '<i></i>', iconSize: [6, 6] }) }).bindTooltip(`${p.name} · ${p.p[h] ?? 0} mm`).addTo(overlay);
+    return;
   }
+  for (const p of mapData.points) {
+    const x = p.t[h];
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'tlabel', html: `<b style="background:${tempColor(x)}">${x}°</b>`, iconSize: [34, 20] }) }).bindTooltip(p.name ?? '').addTo(overlay);
+  }
+}
+
+/** Pluie observée par satellite (NASA GPM IMERG, 30 min, ~5 h de délai). */
+function drawSat() {
+  if (!map) return;
+  const d = new Date(Date.now() - 6 * 3600e3);
+  d.setUTCMinutes(d.getUTCMinutes() < 30 ? 0 : 30, 0, 0);
+  const iso = d.toISOString().slice(0, 19) + 'Z';
+  $('hourlbl').textContent = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  radar = L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/${iso}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
+    { opacity: 0.8, maxNativeZoom: 6, maxZoom: 10, attribution: 'NASA GIBS / GPM IMERG' }).addTo(map);
 }
 
 async function drawRadar(h: number) {
@@ -403,7 +462,8 @@ async function drawRadar(h: number) {
       const j = await (await fetch('https://api.rainviewer.com/public/weather-maps.json')).json();
       radarHost = j.host; radarFrames = j.radar?.past ?? [];
     }
-    const fr = radarFrames[Math.min(radarFrames.length - 1, Math.round((h / 24) * (radarFrames.length - 1)))];
+    const mx = +($('hour') as HTMLInputElement).max || 1;
+    const fr = radarFrames[Math.min(radarFrames.length - 1, Math.round((h / mx) * (radarFrames.length - 1)))];
     if (!fr || !map) return;
     $('hourlbl').textContent = new Date(fr.time * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     radar = L.tileLayer(`${radarHost}${fr.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0.75, maxNativeZoom: 7, maxZoom: 10, attribution: '<a href="https://www.rainviewer.com" target="_blank">Weather data by RainViewer</a>' }).addTo(map);
@@ -501,8 +561,8 @@ $('play').addEventListener('click', () => {
   $('play').textContent = '⏸';
   playing = window.setInterval(() => {
     const r = $('hour') as HTMLInputElement;
-    r.value = String((+r.value + 1) % 25); drawLayer();
-  }, 700);
+    r.value = String((+r.value + 1) % (+r.max + 1)); drawLayer();
+  }, layer === 'rain' ? 220 : 700);
 });
 $('btn-report').addEventListener('click', () => {
   $('kinds').innerHTML = REPORT_KINDS.map((k) => `<button type="button" data-kind="${k}">${t(('r_' + k) as any)}</button>`).join('');
