@@ -7,6 +7,8 @@ import { Geolocation } from '@capacitor/geolocation';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { t, setLang, getLang, dayLabel, wmoKey, type Lang } from './i18n';
 import { prayerTimes, hijriMonth } from './prayer';
+import { tick, setSky, tempCurve, rangeBar, pullToRefresh, onSwipe, share } from './ux';
+import { renderVigilance } from './vigilance';
 
 type City = { name: string; lat: number; lon: number; region?: string; gps?: boolean; alert?: boolean };
 type Hour = { time: string; temp: number; feels: number; tmin: number; tmax: number; humidity: number; precip: number; prob: number; code: number; wind: number; gust: number; dir: number; spread: number };
@@ -163,7 +165,9 @@ function render(c: City, f: Forecast) {
   const conf = d0?.confidence ?? 'moyenne';
   $('alerts').innerHTML = (f.alerts ?? []).map((a) => `
     <div class="alert lvl-${a.level}"><b>${t(('a_' + a.type) as any)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${esc(alertText(a))}</div></div>`).join('');
+  setSky(n.code, night(n.time), f.air?.dust ?? 0);
   $('now').innerHTML = `
+    <button class="sharebtn" id="btn-share" aria-label="${t('share')}">⤴</button>
     <div class="place">${c.gps ? '📍 ' : ''}${esc(c.name)}<span class="muted small"> · ${Math.round(f.location.elevation)} m</span></div>
     <div class="nowcast">${nowcastLine(f.nowcast)}</div>
     <div class="big"><span class="emoji">${icoAt(n)}</span><span class="temp">${deg(n.temp)}</span></div>
@@ -177,13 +181,17 @@ function render(c: City, f: Forecast) {
     </div>
     <div class="conf conf-${conf}">${t('confidence')} ${t(('conf_' + conf) as any)} · ${t('models_between', { a: deg(n.tmin), b: deg(n.tmax) })}</div>`;
 
-  $('hourly').innerHTML = f.hourly.slice(0, 48).map(hourCell).join('');
+  const h48 = f.hourly.slice(0, 48);
+  $('hourly').innerHTML = `<div class="hwrap">${tempCurve(h48.map((h) => h.temp), h48.map((h) => h.prob))}<div class="hrow">${h48.map(hourCell).join('')}</div></div>`;
+  const wmin = Math.min(...f.daily.map((d) => d.tmin)), wmax = Math.max(...f.daily.map((d) => d.tmax));
   $('daily').innerHTML = f.daily.map((d, i) => `
     <button class="d" data-day="${d.date}">
       <span class="dn">${dayLabel(d.date, i)}</span>
       <span class="e">${ico(d.code)}</span>
       <span class="p ${d.prob >= 50 ? 'wet' : ''}">${d.prob >= 20 ? d.prob + '%' : ''}</span>
-      <span class="mm"><span class="muted">${deg(d.tmin)}</span> ${deg(d.tmax)}</span>
+      <span class="muted tn">${deg(d.tmin)}</span>
+      ${rangeBar(d.tmin, d.tmax, wmin, wmax, i === 0 ? n.temp : undefined)}
+      <span class="tx">${deg(d.tmax)}</span>
       <span class="dot conf-${d.confidence}"></span>
     </button>
     <div class="dd" id="dd-${d.date}" hidden></div>`).join('');
@@ -211,7 +219,7 @@ function toggleDay(date: string) {
   const rain = hs.reduce((a, h) => a + (h.precip ?? 0), 0);
   const gust = Math.max(...hs.map((h) => h.gust ?? 0));
   box.innerHTML = `
-    <div class="hourly">${hs.map(hourCell).join('')}</div>
+    <div class="hourly"><div class="hwrap">${tempCurve(hs.map((h) => h.temp), hs.map((h) => h.prob))}<div class="hrow">${hs.map(hourCell).join('')}</div></div></div>
     <div class="ddsum small">
       <span>💧 ${t('rain_total', { v: rain.toFixed(1) })}</span>
       <span>💨 ${t('gust_max', { v: Math.round(gust) })}</span>
@@ -429,9 +437,11 @@ async function sendReport(kind: string) {
 // ---------- Navigation ----------
 function showTab(name: string) {
   tab = name;
-  for (const n of ['weather', 'map', 'more']) $(`tab-${n}`).hidden = n !== name;
+  tick();
+  for (const n of ['weather', 'vig', 'map', 'more']) $(`tab-${n}`).hidden = n !== name;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === name));
   if (name === 'map') { initMap(); loadReports().then(drawLayer); }
+  if (name === 'vig') { const c = cities[current]; renderVigilance(api, c ? { lat: c.lat, lon: c.lon } : undefined).catch((e) => toast(String(e.message ?? e))); }
   if (name === 'more') { renderPasses(); const c = cities[current]; if (c) renderScores(c); }
   window.scrollTo(0, 0);
 }
@@ -440,8 +450,18 @@ async function refresh() {
   renderCities();
   const c = cities[current];
   if (!c) { $('now').innerHTML = `<div class="loading">${t('add_hint')}</div>`; return; }
-  try { render(c, await api<Forecast>(`/api/forecast?lat=${c.lat}&lon=${c.lon}`)); }
-  catch (e) { $('now').innerHTML = `<div class="loading">${t('error_load', { e: esc(String((e as Error).message)) })}</div>`; }
+  const key = `fc:${c.lat.toFixed(2)},${c.lon.toFixed(2)}`;
+  const cached = await get(key);
+  if (cached) { try { render(c, JSON.parse(cached)); } catch { /* cache invalide */ } }
+  else $('now').innerHTML = '<div class="skel"></div><div class="skel s2"></div><div class="skel s3"></div>';
+  try {
+    const f = await api<Forecast>(`/api/forecast?lat=${c.lat}&lon=${c.lon}`);
+    if (cities[current] === c) render(c, f);
+    set(key, JSON.stringify(f));
+  } catch (e) {
+    if (!cached) $('now').innerHTML = `<div class="loading">${t('error_load', { e: esc(String((e as Error).message)) })}</div>`;
+    else toast(t('error_load', { e: esc(String((e as Error).message)) }));
+  }
   if (tab === 'more') renderScores(c);
   if (map && tab === 'map') map.setView([c.lat, c.lon], Math.max(map.getZoom(), 7));
 }
@@ -452,6 +472,7 @@ $('cities').addEventListener('click', async (e) => {
   if (el.dataset.del) { cities.splice(+el.dataset.del, 1); current = 0; await save(); refresh(); return; }
   const b = el.closest<HTMLElement>('[data-i]');
   if (!b) return;
+  tick();
   current = +b.dataset.i!;
   await save();
   if (cities[current].gps) locate(true);
@@ -541,6 +562,24 @@ async function addCity(c: City) {
   dlg.close(); ($('q') as HTMLInputElement).value = ''; $('results').innerHTML = '';
   await save(); refresh();
 }
+
+$('now').addEventListener('click', async (e) => {
+  if (!(e.target as HTMLElement).closest('#btn-share') || !last) return;
+  const c = cities[current], n = last.current, d = last.daily[0];
+  const txt = `${c.name} : ${deg(n.temp)}, ${lbl(n.code)} (↓${deg(d?.tmin)} ↑${deg(d?.tmax)}). ${nowcastLine(last.nowcast)}`;
+  if ((await share('DZ Météo', txt, 'https://meteo.amn-conseil.fr')) === 'copied') toast(t('copied'));
+});
+onSwipe($('now'), async (d) => {
+  if (cities.length < 2) return;
+  tick();
+  current = (current + d + cities.length) % cities.length;
+  await save(); refresh();
+  document.querySelector('.chip.on')?.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' });
+});
+pullToRefresh(async () => {
+  await refresh();
+  if (tab === 'vig') { const c = cities[current]; await renderVigilance(api, c ? { lat: c.lat, lon: c.lon } : undefined).catch(() => {}); }
+});
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 if ('serviceWorker' in navigator && !NATIVE) navigator.serviceWorker.register('/sw.js');

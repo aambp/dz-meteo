@@ -9,6 +9,8 @@ export interface Env {
 
 import { register, unregister, runAlerts, vapid } from './push';
 import { nowcastAndSun, airQuality, passes, mapData, scoresNear, addReport, listReports } from './features';
+import { WILAYAS } from './wilayas';
+import type { Alert } from './blend';
 
 const OM = 'https://api.open-meteo.com/v1/forecast';
 const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -90,6 +92,37 @@ async function forecast(env: Env, lat: number, lon: number) {
     air: air?.now ?? null,
     generated: new Date().toISOString(),
   };
+}
+
+/** Alertes seules (sans pluie dans l'heure ni soleil) : utilisé par la vigilance et les notifications. */
+async function alertsAt(env: Env, lat: number, lon: number): Promise<Alert[]> {
+  const la = Math.round(lat * 50) / 50, lo = Math.round(lon * 50) / 50;
+  const [om, { weights }] = await Promise.all([fetchJson<OMResponse>(omUrl(la, lo, 4)), weightsFor(env, la, lo)]);
+  const now = new Date(Date.now() + om.utc_offset_seconds * 1000).toISOString().slice(0, 13);
+  const idx = Math.max(0, (om.hourly.time as string[]).findIndex((t) => t.slice(0, 13) === now));
+  const air = await airQuality(la, lo, now).catch(() => null);
+  return [...computeAlerts(om, weights, idx), ...(air?.alerts ?? [])].sort((a, b) => a.start.localeCompare(b.start));
+}
+
+const RANK = { aucune: 0, jaune: 1, orange: 2, rouge: 3 } as const;
+
+/** Carte de vigilance : niveau maximal par wilaya sur 72 h, recalculé à chaque passage du cron. */
+async function computeVigilance(env: Env) {
+  const now = Math.floor(Date.now() / 1000);
+  const stmts: D1PreparedStatement[] = [];
+  for (let i = 0; i < WILAYAS.length; i += 8) {
+    const batch = WILAYAS.slice(i, i + 8);
+    const res = await Promise.all(batch.map(([, , , lat, lon]) => alertsAt(env, lat, lon).catch(() => null)));
+    batch.forEach(([code], k) => {
+      const al = res[k];
+      if (!al) return;
+      const level = al.reduce<keyof typeof RANK>((m, a) => (RANK[a.level] > RANK[m] ? a.level : m), 'aucune');
+      const slim = al.map(({ id, type, level, start, end, prob, value }) => ({ id, type, level, start, end, prob, value }));
+      stmts.push(env.DB.prepare('INSERT OR REPLACE INTO vigilance (code, level, alerts, updated) VALUES (?,?,?,?)').bind(code, level, JSON.stringify(slim), now));
+    });
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  return stmts.length;
 }
 
 // ---------- Vérification (cron horaire) ----------
@@ -186,6 +219,15 @@ export default {
       if (url.pathname === '/api/push/register' && req.method === 'POST') return json(await register(env, await req.json()), 200, 0);
       if (url.pathname.startsWith('/api/push/') && req.method === 'DELETE') { await unregister(env, url.pathname.split('/').pop()!); return json({ ok: true }, 200, 0); }
       if (url.pathname === '/api/map') return json(await mapData(), 200, 1800);
+      if (url.pathname === '/api/vigilance') {
+        let { results } = await env.DB.prepare('SELECT code, level, alerts, updated FROM vigilance').all<{ code: string; level: string; alerts: string; updated: number }>();
+        if (!results.length && url.searchParams.has('build')) { await computeVigilance(env); ({ results } = await env.DB.prepare('SELECT code, level, alerts, updated FROM vigilance').all()); }
+        const byCode = new Map(results.map((r) => [r.code, r]));
+        return json({
+          updated: Math.max(0, ...results.map((r) => r.updated)),
+          wilayas: WILAYAS.map(([code, name, name_ar]) => { const r = byCode.get(code); return { code, name, name_ar, level: r?.level ?? 'aucune', alerts: r ? JSON.parse(r.alerts) : [] }; }),
+        }, 200, 600);
+      }
       if (url.pathname === '/api/passes') return json({ results: await passes() }, 200, 1800);
       if (url.pathname === '/api/reports') return json(await listReports(env), 200, 60);
       if (url.pathname === '/api/report' && req.method === 'POST') {
@@ -209,7 +251,8 @@ export default {
   async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil((async () => {
       await verify(env).catch((e) => console.error('verify', e));
-      console.log('alertes', await runAlerts(env, async (lat, lon) => (await forecast(env, lat, lon)).alerts));
+      console.log('vigilance', await computeVigilance(env).catch((e) => String(e)));
+      console.log('alertes', await runAlerts(env, (lat, lon) => alertsAt(env, lat, lon)));
     })());
   },
 };

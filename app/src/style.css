@@ -23,10 +23,13 @@ body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; 
 .facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 14px; }
 .conf { display: inline-block; margin-top: 12px; padding: 4px 10px; border-radius: 12px; font-size: 13px; }
 .conf-haute { background: #1d5f4a; } .conf-moyenne { background: #6b5a1d; } .conf-faible { background: #6b2a2a; }
-.hourly { display: flex; overflow-x: auto; gap: 4px; scrollbar-width: none; }
-.h { flex: none; width: 52px; text-align: center; }
+.hourly { overflow-x: auto; scrollbar-width: none; }
+.hwrap { display: inline-block; min-width: 100%; }
+.hrow { display: flex; }
+.curve { display: block; }
+.h { flex: none; width: 56px; text-align: center; }
 .h .e { font-size: 22px; } .h .b { font-weight: 600; } .p { font-size: 12px; color: var(--muted); min-height: 16px; } .p.wet { color: var(--wet); }
-.d { width: 100%; background: none; color: inherit; font: inherit; border: 0; text-align: left; cursor: pointer; display: grid; grid-template-columns: 1fr 34px 44px 74px 12px; align-items: center; gap: 6px; padding: 7px 0; border-top: 1px solid #253a66; }
+.d { width: 100%; background: none; color: inherit; font: inherit; border: 0; text-align: left; cursor: pointer; display: grid; grid-template-columns: minmax(84px,1fr) 30px 40px 34px minmax(60px,1.3fr) 34px 10px; align-items: center; gap: 6px; padding: 7px 0; border-top: 1px solid #253a66; }
 .d:first-child { border-top: 0; }
 .d.open { background: #22386a; border-radius: 10px; }
 .dn { text-transform: capitalize; } .d .e { font-size: 22px; text-align: center; } .mm { text-align: right; font-weight: 600; }
@@ -93,3 +96,46 @@ body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 dialog h3 { margin: 0 0 6px; }
 [dir=rtl] .d { text-align: right; }
 [dir=rtl] .mt, [dir=rtl] .mm { text-align: left; }
+
+/* v0.4 : ambiance, fluidité */
+html, body { transition: background .8s ease; }
+body[data-sky=clear] { background: linear-gradient(180deg, #2c6bd6 0%, #1d4a9c 35%, #0f1a33 100%) fixed; }
+body[data-sky=night] { background: linear-gradient(180deg, #0b1230 0%, #131f45 45%, #070d20 100%) fixed; }
+body[data-sky=cloud] { background: linear-gradient(180deg, #4a5b7a 0%, #2b3a59 45%, #121b33 100%) fixed; }
+body[data-sky=rain] { background: linear-gradient(180deg, #33435f 0%, #22304d 45%, #0d1529 100%) fixed; }
+body[data-sky=storm] { background: linear-gradient(180deg, #2a2440 0%, #1c1830 45%, #0b0a17 100%) fixed; }
+body[data-sky=snow] { background: linear-gradient(180deg, #7d93b8 0%, #4a5f86 45%, #1b2744 100%) fixed; }
+body[data-sky=fog] { background: linear-gradient(180deg, #6b7486 0%, #434b5d 45%, #191e2b 100%) fixed; }
+body[data-sky=dust] { background: linear-gradient(180deg, #b0814a 0%, #7a5532 45%, #2a1c12 100%) fixed; }
+#fx { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.fx-rain { background-image: linear-gradient(transparent 0 70%, rgba(170,200,255,.35) 70% 100%); background-size: 2px 26px; animation: rain .5s linear infinite; opacity: .5; mask-image: linear-gradient(#000, transparent 70%); }
+.fx-snow { background-image: radial-gradient(#fff 1.2px, transparent 1.6px), radial-gradient(#fff 1px, transparent 1.4px); background-size: 44px 44px, 70px 70px; background-position: 0 0, 22px 30px; animation: snow 9s linear infinite; opacity: .55; mask-image: linear-gradient(#000, transparent 75%); }
+@keyframes rain { to { background-position: -8px 26px; } }
+@keyframes snow { to { background-position: 30px 440px, 52px 470px; } }
+header, nav.cities, main, .card { position: relative; z-index: 1; }
+.card { backdrop-filter: blur(10px); background: rgba(20, 34, 68, .55); border: 1px solid rgba(255,255,255,.06); animation: fadein .35s ease both; }
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.now { position: relative; }
+.sharebtn { position: absolute; top: 12px; inset-inline-end: 12px; background: rgba(255,255,255,.1); border: 0; color: #fff; width: 34px; height: 34px; border-radius: 50%; font-size: 16px; }
+.range { position: relative; height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); }
+.range span { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.range .nowdot { position: absolute; top: -2px; width: 10px; height: 10px; margin-inline-start: -5px; border-radius: 50%; background: #fff; border: 2px solid #15254a; }
+.tn { text-align: end; } .tx { font-weight: 600; }
+.skel { height: 90px; border-radius: 14px; margin: 6px 0; background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.05) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+.skel.s2 { height: 40px; width: 70%; margin-inline: auto; } .skel.s3 { height: 24px; width: 50%; margin-inline: auto; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.ptr { position: fixed; top: 0; left: 50%; transform: translate(-50%, -50px); width: 36px; height: 36px; border-radius: 50%; background: #fff; color: #15254a; display: grid; place-items: center; font-size: 20px; z-index: 3000; opacity: 0; box-shadow: 0 4px 14px #0007; transition: opacity .2s; }
+.ptr.spin { animation: spin .8s linear infinite; transform: translate(-50%, 30px); opacity: 1; }
+@keyframes spin { to { transform: translate(-50%, 30px) rotate(360deg); } }
+#vmap { height: 52vh; margin: 0 12px; border-radius: 18px; background: #111c36; z-index: 1; }
+.vlegend { display: flex; gap: 16px; margin: 10px 0 2px; font-weight: 600; }
+.vlegend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-inline-end: 6px; vertical-align: -2px; }
+.vrow { border-radius: 12px; padding: 10px 12px; margin: 8px 0; color: #1b1b1b; }
+.vrow.lvl-rouge { color: #fff; }
+.vhead { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.vrow .lv { font-size: 12px; text-transform: uppercase; opacity: .8; }
+.leaflet-popup-content { font: 13px/1.5 system-ui, sans-serif; }
+.tabs button { min-width: 64px; }
+.chip, .seg button, .tabs button, .d, .icon-btn, .wide { transition: transform .12s ease, background .2s; }
+.chip:active, .seg button:active, .tabs button:active, .d:active, .icon-btn:active, .wide:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) { #fx, .card { animation: none !important; } }

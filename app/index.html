@@ -29,6 +29,13 @@
     <section class="card"><h2 data-i18n="models">Ce que disent les modèles</h2><div id="models"></div><p id="ref" class="muted small"></p></section>
   </main>
 
+  <!-- Onglet Vigilance -->
+  <main id="tab-vig" class="tab" hidden>
+    <div id="vmap"></div>
+    <div class="pad" id="vsummary"></div>
+    <section class="card"><div id="vlist"></div></section>
+  </main>
+
   <!-- Onglet Carte -->
   <main id="tab-map" class="tab" hidden>
     <div class="maptools">
@@ -65,6 +72,7 @@
 
   <nav class="tabs" id="tabs">
     <button data-tab="weather" class="on"><span>🌤️</span><span data-i18n="tab_weather">Météo</span></button>
+    <button data-tab="vig"><span>⚠️</span><span data-i18n="tab_vig">Vigilance</span></button>
     <button data-tab="map"><span>🗺️</span><span data-i18n="tab_map">Carte</span></button>
     <button data-tab="more"><span>☰</span><span data-i18n="tab_more">Plus</span></button>
   </nav>

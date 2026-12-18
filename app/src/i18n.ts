@@ -31,6 +31,7 @@ const fr = {
   r_soleil: '☀️ Soleil', r_nuages: '☁️ Nuageux', r_pluie: '🌧️ Pluie', r_averse: '🌦️ Averse', r_orage: '⛈️ Orage', r_grele: '🧊 Grêle', r_neige: '❄️ Neige', r_brouillard: '🌫️ Brouillard', r_sable: '🌪️ Sable', r_vent: '💨 Vent fort',
   w_clear: 'Ciel dégagé', w_few: 'Peu nuageux', w_partly: 'Partiellement nuageux', w_overcast: 'Couvert', w_fog: 'Brouillard', w_drizzle: 'Bruine', w_rain: 'Pluie',
   w_heavyrain: 'Forte pluie', w_freezing: 'Pluie verglaçante', w_snow: 'Neige', w_heavysnow: 'Forte neige', w_showers: 'Averses', w_storm: 'Orage', w_hail: 'Orage avec grêle',
+  tab_vig: 'Vigilance', v_note: 'Vigilance calculée par DZ Météo (7 modèles, 72 h) · mise à jour {h}. Pour les consignes officielles, suivez l’ONM.', v_none: 'Aucune vigilance en cours en Algérie.', v_none_one: 'Pas de vigilance.', share: 'Partager', copied: 'Copié dans le presse-papiers',
   min_ago: 'il y a {v} min',
 };
 type Dict = typeof fr;
@@ -65,6 +66,7 @@ const ar: Dict = {
   r_soleil: '☀️ مشمس', r_nuages: '☁️ غائم', r_pluie: '🌧️ مطر', r_averse: '🌦️ زخات', r_orage: '⛈️ عاصفة', r_grele: '🧊 برد', r_neige: '❄️ ثلج', r_brouillard: '🌫️ ضباب', r_sable: '🌪️ رمال', r_vent: '💨 رياح قوية',
   w_clear: 'صحو', w_few: 'قليل السحب', w_partly: 'غائم جزئياً', w_overcast: 'غائم', w_fog: 'ضباب', w_drizzle: 'رذاذ', w_rain: 'مطر',
   w_heavyrain: 'مطر غزير', w_freezing: 'مطر متجمد', w_snow: 'ثلج', w_heavysnow: 'ثلج كثيف', w_showers: 'زخات', w_storm: 'عاصفة رعدية', w_hail: 'عاصفة مع برد',
+  tab_vig: 'اليقظة', v_note: 'يقظة محسوبة من DZ Météo (7 نماذج، 72 ساعة) · تحديث {h}. للتعليمات الرسمية تابع الديوان الوطني للأرصاد الجوية.', v_none: 'لا توجد يقظة حالياً في الجزائر.', v_none_one: 'لا يقظة.', share: 'مشاركة', copied: 'تم النسخ',
   min_ago: 'منذ {v} د',
 };
 
@@ -98,6 +100,7 @@ const kab: Dict = {
   r_soleil: '☀️ Iṭij', r_nuages: '☁️ Isigna', r_pluie: '🌧️ Ageffur', r_averse: '🌦️ Ageffur s tikkal', r_orage: '⛈️ Ajajiḥ', r_grele: '🧊 Abruri', r_neige: '❄️ Adfel', r_brouillard: '🌫️ Tagut', r_sable: '🌪️ Ijdi', r_vent: '💨 Aḍu',
   w_clear: 'Igenni yeṣfa', w_few: 'Kra n yisigna', w_partly: 'Isigna s wazgen', w_overcast: 'Isigna', w_fog: 'Tagut', w_drizzle: 'Ageffur afessas', w_rain: 'Ageffur',
   w_heavyrain: 'Ageffur aṭas', w_freezing: 'Ageffur d ugris', w_snow: 'Adfel', w_heavysnow: 'Adfel aṭas', w_showers: 'Ageffur s tikkal', w_storm: 'Ajajiḥ', w_hail: 'Ajajiḥ d ubruri',
+  tab_vig: 'Aɣtal', v_note: 'Aɣtal yettwaḥseb sɣur DZ Météo (7 n yimudam, 72 isr.) · aleqqem {h}. I yiwellihen unṣiben, ḍfer ONM.', v_none: 'Ulac aɣtal tura di Lezzayer.', v_none_one: 'Ulac aɣtal.', share: 'Bḍu', copied: 'Yettwanɣel',
   min_ago: '{v} n tesdidin aya',
 };
 
