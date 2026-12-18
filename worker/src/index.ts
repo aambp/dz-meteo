@@ -11,6 +11,10 @@ const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
 const METAR = 'https://aviationweather.gov/api/data/metar';
 const TZ = 'Africa/Algiers';
 
+const LOCAL_PLACES = [
+  { name: 'Beni Zikki', lat: 36.5649, lon: 4.5053, region: 'Wilaya de Tizi Ouzou', alias: ['beni zikki', 'beni zekki', 'beni ziki', 'ath zikki', 'ait zikki', 'zikki'] },
+];
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -142,9 +146,12 @@ export default {
       if (url.pathname === '/api/search') {
         const q = (url.searchParams.get('q') ?? '').trim();
         if (q.length < 2) return json({ results: [] });
+        // Lieux absents du géocodeur
+        const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-' ]+/g, ' ');
+        const local = LOCAL_PLACES.filter((p) => p.alias.some((a) => a.startsWith(norm(q)))).map(({ alias, ...p }) => p);
         const g = await fetchJson<{ results?: { name: string; latitude: number; longitude: number; admin1?: string; admin2?: string; country_code: string }[] }>(
           `${GEO}?name=${encodeURIComponent(q)}&count=10&language=fr&countryCode=DZ`, 86400);
-        return json({ results: (g.results ?? []).map((r) => ({ name: r.name, lat: r.latitude, lon: r.longitude, region: [r.admin2, r.admin1].filter(Boolean).join(', ') })) }, 200, 86400);
+        return json({ results: [...local, ...(g.results ?? []).map((r) => ({ name: r.name, lat: r.latitude, lon: r.longitude, region: [r.admin2, r.admin1].filter(Boolean).join(', ') }))] }, 200, 86400);
       }
       if (url.pathname === '/api/scores') {
         const { results } = await env.DB.prepare('SELECT icao, model, ROUND(mae,2) AS mae, n, updated FROM score ORDER BY icao, mae').all();

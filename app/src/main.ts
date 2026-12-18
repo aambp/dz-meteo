@@ -33,6 +33,7 @@ const WMO: Record<number, [string, string]> = {
 const ico = (c: number) => (WMO[c] ?? WMO[2])[0];
 const lbl = (c: number) => (WMO[c] ?? WMO[2])[1];
 const night = (iso: string) => { const H = +iso.slice(11, 13); return H >= 19 || H < 7; };
+const icoAt = (h: { time: string; code: number }) => (night(h.time) && h.code <= 2 ? (h.code === 0 ? '🌙' : '☁️') : ico(h.code));
 const DIRS =['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
 const dir = (d: number) => DIRS[Math.round(d / 45) % 8];
 const t = (x: number | null) => (x === null || x === undefined ? '–' : `${Math.round(x)}°`);
@@ -49,6 +50,12 @@ async function load() {
       const r = await search(n).catch(() => []);
       if (r[0]) cities.push(r[0]);
     }
+    await save();
+  }
+  // v0.1.1 : Beni Zikki manquait au premier lancement
+  if (!(await Preferences.get({ key: 'seed_v2' })).value) {
+    if (!cities.some((c) => c.name === 'Beni Zikki')) cities.splice(1, 0, { name: 'Beni Zikki', lat: 36.5649, lon: 4.5053, region: 'Wilaya de Tizi Ouzou' });
+    await Preferences.set({ key: 'seed_v2', value: '1' });
     await save();
   }
   if (current >= cities.length) current = 0;
@@ -85,7 +92,7 @@ function render(c: City, f: Forecast) {
   const conf = d0?.confidence ?? 'moyenne';
   $('now').innerHTML = `
     <div class="place">${c.name}<span class="muted small"> · ${Math.round(f.location.elevation)} m</span></div>
-    <div class="big"><span class="emoji">${ico(n.code)}</span><span class="temp">${t(n.temp)}</span></div>
+    <div class="big"><span class="emoji">${icoAt(n)}</span><span class="temp">${t(n.temp)}</span></div>
     <div class="cond">${lbl(n.code)} · ressenti ${t(n.feels)}</div>
     <div class="minmax">↓ ${t(d0?.tmin)} &nbsp; ↑ ${t(d0?.tmax)}</div>
     <div class="facts">
@@ -98,7 +105,7 @@ function render(c: City, f: Forecast) {
   $('hourly').innerHTML = f.hourly.map((h) => `
     <div class="h">
       <div class="muted small">${h.time.slice(11, 13)}h</div>
-      <div class="e">${night(h.time) && h.code <= 2 ? (h.code === 0 ? '🌙' : '☁️') : ico(h.code)}</div>
+      <div class="e">${icoAt(h)}</div>
       <div class="b">${t(h.temp)}</div>
       <div class="p ${h.prob >= 50 ? 'wet' : ''}">${h.prob ? h.prob + '%' : ''}</div>
     </div>`).join('');
