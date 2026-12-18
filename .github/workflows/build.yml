@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -38,4 +41,12 @@ jobs:
         with:
           name: dz-meteo-debug-apk
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
+      - run: cp app/android/app/build/outputs/apk/debug/app-debug.apk dz-meteo.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: DZ Météo (dernière version)
+          body: APK Android à installer sur le téléphone.
+          files: dz-meteo.apk
+          make_latest: true
 # Le Worker est déployé par Cloudflare Workers Builds à chaque push sur main.
