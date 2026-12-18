@@ -12,10 +12,10 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "dz-meteo"
-database_id = "REMPLACER_PAR_ID_D1"
+database_id = "99ef5f6a-1f3a-4dae-ab28-e5ba3c3759cd"
 
 [triggers]
 crons = ["7 * * * *"]
 
-# Décommenter après avoir ajouté le domaine
-# routes = [{ pattern = "meteo.amn-conseil.fr", custom_domain = true }]
+
+routes = [{ pattern = "meteo.amn-conseil.fr", custom_domain = true }]
