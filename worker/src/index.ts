@@ -8,6 +8,7 @@ export interface Env {
 }
 
 import { register, unregister, runAlerts, vapid } from './push';
+import { nowcastAndSun, airQuality, passes, mapData, scoresNear, addReport, listReports } from './features';
 
 const OM = 'https://api.open-meteo.com/v1/forecast';
 const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -70,6 +71,10 @@ async function forecast(env: Env, lat: number, lon: number) {
   const [om, { station, weights }] = await Promise.all([fetchJson<OMResponse>(omUrl(la, lo, 8)), weightsFor(env, la, lo)]);
   const hours = blendHourly(om, weights);
   const now = new Date(Date.now() + om.utc_offset_seconds * 1000).toISOString().slice(0, 13);
+  const [extra, air] = await Promise.all([
+    nowcastAndSun(la, lo).catch(() => null),
+    airQuality(la, lo, now).catch(() => null),
+  ]);
   const idx = Math.max(0, hours.findIndex((h) => h.time.slice(0, 13) === now));
   return {
     location: { lat: om.latitude, lon: om.longitude, elevation: om.elevation },
@@ -79,7 +84,10 @@ async function forecast(env: Env, lat: number, lon: number) {
     hourly: hours.slice(idx),
     daily: dailyFromHourly(hours).slice(0, 7),
     models: perModel(om, idx, weights),
-    alerts: computeAlerts(om, weights, idx),
+    alerts: [...computeAlerts(om, weights, idx), ...(air?.alerts ?? [])].sort((a, b) => a.start.localeCompare(b.start)),
+    nowcast: extra?.nowcast ?? null,
+    sun: extra?.sun ?? [],
+    air: air?.now ?? null,
     generated: new Date().toISOString(),
   };
 }
@@ -132,6 +140,7 @@ async function verify(env: Env) {
      WHERE f.valid_ts >= ? GROUP BY f.icao, f.model`).bind(nowS, since));
   stmts.push(env.DB.prepare('DELETE FROM forecast_log WHERE valid_ts < ?').bind(nowS - 30 * 86400));
   stmts.push(env.DB.prepare('DELETE FROM obs WHERE ts < ?').bind(nowS - 30 * 86400));
+  stmts.push(env.DB.prepare('DELETE FROM report WHERE ts < ?').bind(nowS - 86400));
 
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
   return { statements: stmts.length, metars: metars.length };
@@ -176,6 +185,15 @@ export default {
       if (url.pathname === '/api/push/key') return json({ publicKey: (await vapid(env)).publicKey, fcm: !!env.FCM_SERVICE_ACCOUNT }, 200, 3600);
       if (url.pathname === '/api/push/register' && req.method === 'POST') return json(await register(env, await req.json()), 200, 0);
       if (url.pathname.startsWith('/api/push/') && req.method === 'DELETE') { await unregister(env, url.pathname.split('/').pop()!); return json({ ok: true }, 200, 0); }
+      if (url.pathname === '/api/map') return json(await mapData(), 200, 1800);
+      if (url.pathname === '/api/passes') return json({ results: await passes() }, 200, 1800);
+      if (url.pathname === '/api/reports') return json(await listReports(env), 200, 60);
+      if (url.pathname === '/api/report' && req.method === 'POST') {
+        try { return json(await addReport(env, await req.json()), 200, 0); }
+        catch (e) { return json({ error: (e as Error).message }, 400, 0); }
+      }
+      if (url.pathname === '/api/scores' && url.searchParams.has('lat'))
+        return json(await scoresNear(env, Number(url.searchParams.get('lat')), Number(url.searchParams.get('lon')), km), 200, 600);
       if (url.pathname === '/api/scores') {
         const { results } = await env.DB.prepare('SELECT icao, model, ROUND(mae,2) AS mae, n, updated FROM score ORDER BY icao, mae').all();
         return json({ results }, 200, 300);

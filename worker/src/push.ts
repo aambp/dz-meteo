@@ -7,6 +7,26 @@ import { sendFcm } from './fcm';
 import type { Alert } from './blend';
 
 export const MAX_ZONES = 5;
+const LANGS = ['fr', 'ar', 'kab'];
+
+// Textes des notifications (le tamazight est à faire relire par un locuteur)
+const T: Record<string, { title: Record<string, string>; level: Record<string, string>; from: string; lvl: string }> = {
+  ar: {
+    title: { neige: '❄️ ثلوج متوقعة', orage: '⛈️ عواصف رعدية', pluie: '🌧️ أمطار غزيرة', vent: '💨 رياح قوية', canicule: '🔥 حرارة شديدة', gel: '🧊 صقيع', sable: '🌪️ رياح رملية' },
+    level: { jaune: 'أصفر', orange: 'برتقالي', rouge: 'أحمر' }, from: 'ابتداءً من', lvl: 'مستوى اليقظة',
+  },
+  kab: {
+    title: { neige: '❄️ Adfel', orage: '⛈️ Ajajiḥ', pluie: '🌧️ Ageffur aṭas', vent: '💨 Aḍu iǧehden', canicule: '🔥 Ẓẓɣel', gel: '🧊 Agris', sable: '🌪️ Aḍu n yijdi' },
+    level: { jaune: 'awraɣ', orange: 'aćinawi', rouge: 'azeggaɣ' }, from: 'Seg', lvl: 'aswir',
+  },
+};
+function texts(a: Alert, lang: string, place: string) {
+  const t = T[lang];
+  if (!t) return { title: `${a.title} · ${place}`, body: `${a.message} (vigilance ${a.level})` };
+  const d = new Date(a.start + ':00Z');
+  const when = `${d.getUTCDate()}/${d.getUTCMonth() + 1} ${a.start.slice(11, 13)}h`;
+  return { title: `${t.title[a.type] ?? a.title} · ${place}`, body: `${t.from} ${when} · ${t.lvl} ${t.level[a.level] ?? a.level}${a.value !== undefined ? ` · ${a.value}` : ''}` };
+}
 const round1km = (v: number) => Math.round(v * 100) / 100;
 
 /** Clés VAPID créées au premier besoin et gardées dans D1 (pas de secret à copier à la main). */
@@ -28,6 +48,7 @@ interface RegisterIn {
   token?: string;                                  // FCM
   subscription?: { endpoint: string; keys: { p256dh: string; auth: string } }; // Web Push
   zones: ZoneIn[];
+  lang?: string;
 }
 
 /** Enregistre ou met à jour un appareil et remplace ses zones. Renvoie son identifiant. */
@@ -41,9 +62,9 @@ export async function register(env: Env, body: RegisterIn) {
   const existing = await env.DB.prepare('SELECT id FROM device WHERE endpoint = ? OR id = ?').bind(endpoint, body.id ?? '').first<{ id: string }>();
   const id = existing?.id ?? crypto.randomUUID();
   const stmts = [
-    env.DB.prepare(`INSERT INTO device (id, kind, endpoint, p256dh, auth, created, last_seen) VALUES (?,?,?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, last_seen = excluded.last_seen`)
-      .bind(id, body.kind, endpoint, body.subscription?.keys.p256dh ?? null, body.subscription?.keys.auth ?? null, now, now),
+    env.DB.prepare(`INSERT INTO device (id, kind, endpoint, p256dh, auth, created, last_seen, lang) VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, last_seen = excluded.last_seen, lang = excluded.lang`)
+      .bind(id, body.kind, endpoint, body.subscription?.keys.p256dh ?? null, body.subscription?.keys.auth ?? null, now, now, LANGS.includes(body.lang ?? '') ? body.lang : 'fr'),
     env.DB.prepare('DELETE FROM zone WHERE device_id = ?').bind(id),
     ...zones.map((z) => {
       const lat = round1km(z.lat), lon = round1km(z.lon);
@@ -75,17 +96,16 @@ export async function runAlerts(env: Env, alertsFor: AlertsFor) {
     const alerts = await alertsFor(c.lat, c.lon).catch(() => [] as Alert[]);
     if (!alerts.length) continue;
     const { results: targets } = await env.DB.prepare(
-      `SELECT z.device_id, z.name, d.kind, d.endpoint, d.p256dh, d.auth
+      `SELECT z.device_id, z.name, d.kind, d.endpoint, d.p256dh, d.auth, d.lang
        FROM zone z JOIN device d ON d.id = z.device_id WHERE z.gh5 = ?`).bind(c.gh5)
-      .all<{ device_id: string; name: string; kind: string; endpoint: string; p256dh: string | null; auth: string | null }>();
+      .all<{ device_id: string; name: string; kind: string; endpoint: string; p256dh: string | null; auth: string | null; lang: string }>();
     for (const a of alerts) {
       const key = `${c.gh5}:${a.id}:${a.level}`;
       for (const t of targets) {
         const done = await env.DB.prepare('INSERT OR IGNORE INTO sent (device_id, alert_key, sent_at) VALUES (?,?,?)')
           .bind(t.device_id, key, Math.floor(Date.now() / 1000)).run();
         if (!done.meta.changes) continue; // déjà prévenu (autre zone de la même cellule ou passage précédent)
-        const title = `${a.title} · ${t.name}`;
-        const body = `${a.message} (vigilance ${a.level})`;
+        const { title, body } = texts(a, t.lang, t.name);
         let status = 0;
         try {
           if (t.kind === 'fcm') {

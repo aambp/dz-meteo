@@ -182,10 +182,10 @@ export function perModel(om: OMResponse, i: number, w: Weights) {
 
 // ---------- Alertes ----------
 
-export type AlertType = 'neige' | 'orage' | 'pluie' | 'vent' | 'canicule' | 'gel';
+export type AlertType = 'neige' | 'orage' | 'pluie' | 'vent' | 'canicule' | 'gel' | 'sable';
 export interface Alert {
   id: string; type: AlertType; level: 'jaune' | 'orange' | 'rouge';
-  title: string; message: string; start: string; end: string; prob: number;
+  title: string; message: string; start: string; end: string; prob: number; value?: number;
 }
 
 const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86]);
@@ -203,12 +203,12 @@ const RULES: { type: AlertType; min: number; test: (om: OMResponse, m: Model, i:
   { type: 'gel', min: 0.5, test: (om, m, i) => { const t = num(om, 'temperature_2m', m, i); return t === null ? null : t <= -3; } },
 ];
 
-const TITLE: Record<AlertType, string> = {
+export const TITLE: Record<AlertType, string> = {
   neige: '❄️ Neige attendue', orage: '⛈️ Orages', pluie: '🌧️ Fortes pluies',
-  vent: '💨 Rafales violentes', canicule: '🔥 Fortes chaleurs', gel: '🧊 Gel',
+  vent: '💨 Rafales violentes', canicule: '🔥 Fortes chaleurs', gel: '🧊 Gel', sable: '🌪️ Vent de sable',
 };
 
-const fmt = (iso: string) => {
+export const fmt = (iso: string) => {
   const d = new Date(iso + ':00Z');
   const j = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'][d.getUTCDay()];
   return `${j} ${d.getUTCDate()} à ${iso.slice(11, 13)}h`;
@@ -253,6 +253,7 @@ export function computeAlerts(om: OMResponse, w: Weights, from: number, hours = 
       type: r.type, level, title: TITLE[r.type],
       message: `À partir de ${fmt(times[start])} · ${detail} · ${Math.round(peak * 100)}% des modèles`,
       start: times[start], end: times[end], prob: Math.round(peak * 100),
+      value: r.type === 'neige' ? Math.max(1, Math.round(snowTotal)) : r.type === 'vent' ? Math.round(gustMax) : r.type === 'pluie' ? Math.round(rainMax) : r.type === 'orage' ? undefined : Math.round(tExt ?? 0),
     });
   }
   return out.sort((a, b) => a.start.localeCompare(b.start));
