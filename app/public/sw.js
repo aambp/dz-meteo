@@ -1,5 +1,5 @@
 // Service worker : appli disponible hors ligne, dernières prévisions en cache
-const CACHE = 'dzm-v1';
+const CACHE = 'dzm-v2';
 const SHELL = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
@@ -9,7 +9,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  if (url.pathname.startsWith('/api/')) {
+  if (url.pathname.startsWith('/api/') || e.request.mode === 'navigate') {
     // réseau d'abord, cache en secours
     e.respondWith(fetch(e.request).then((r) => {
       const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r;
