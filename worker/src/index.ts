@@ -184,19 +184,32 @@ async function verify(env: Env) {
 // ---------- Routeur ----------
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     try {
       if (url.pathname === '/api/forecast' || url.pathname === '/api/widget') {
         const lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: 'lat/lon requis' }, 400, 0);
+        // Cache de bord (10 min) par cellule de ~2 km : évite de refusionner 7 modèles à chaque appel
+        const key = new Request(`${url.origin}${url.pathname}?_c=1&lat=${(Math.round(lat * 50) / 50).toFixed(2)}&lon=${(Math.round(lon * 50) / 50).toFixed(2)}`);
+        const hit = await caches.default.match(key);
+        if (hit) return hit;
+        const res = await (async () => {
         const f = await forecast(env, lat, lon);
         if (url.pathname === '/api/widget') {
           const d = f.daily[0];
-          return json({ temp: f.current.temp, code: f.current.code, prob: f.current.prob, tmin: d?.tmin, tmax: d?.tmax, wind: f.current.wind, time: f.current.time, alerts: f.alerts, updated: f.generated });
+          return json({
+            temp: f.current.temp, code: f.current.code, prob: f.current.prob, tmin: d?.tmin, tmax: d?.tmax, wind: f.current.wind, time: f.current.time,
+            hours: f.hourly.slice(1, 6).map((h) => ({ h: h.time.slice(11, 13), t: Math.round(h.temp ?? 0), c: h.code, p: h.prob })),
+            days: f.daily.slice(0, 5).map((x) => ({ d: x.date, lo: x.tmin, hi: x.tmax, c: x.code, p: x.prob })),
+            alerts: f.alerts, updated: f.generated,
+          });
         }
         return json(f);
+        })();
+        if (res.ok) ctx.waitUntil(caches.default.put(key, res.clone()));
+        return res;
       }
       if (url.pathname === '/api/search') {
         const q = (url.searchParams.get('q') ?? '').trim();

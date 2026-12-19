@@ -99,19 +99,14 @@ dialog h3 { margin: 0 0 6px; }
 
 /* v0.4 : ambiance, fluidité */
 html, body { transition: background .8s ease; }
-body[data-sky=clear] { background: linear-gradient(180deg, #2c6bd6 0%, #1d4a9c 35%, #0f1a33 100%) fixed; }
-body[data-sky=night] { background: linear-gradient(180deg, #0b1230 0%, #131f45 45%, #070d20 100%) fixed; }
-body[data-sky=cloud] { background: linear-gradient(180deg, #4a5b7a 0%, #2b3a59 45%, #121b33 100%) fixed; }
-body[data-sky=rain] { background: linear-gradient(180deg, #33435f 0%, #22304d 45%, #0d1529 100%) fixed; }
-body[data-sky=storm] { background: linear-gradient(180deg, #2a2440 0%, #1c1830 45%, #0b0a17 100%) fixed; }
-body[data-sky=snow] { background: linear-gradient(180deg, #7d93b8 0%, #4a5f86 45%, #1b2744 100%) fixed; }
-body[data-sky=fog] { background: linear-gradient(180deg, #6b7486 0%, #434b5d 45%, #191e2b 100%) fixed; }
-body[data-sky=dust] { background: linear-gradient(180deg, #b0814a 0%, #7a5532 45%, #2a1c12 100%) fixed; }
-#fx { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
-.fx-rain { background-image: linear-gradient(transparent 0 70%, rgba(170,200,255,.35) 70% 100%); background-size: 2px 26px; animation: rain .5s linear infinite; opacity: .5; mask-image: linear-gradient(#000, transparent 70%); }
-.fx-snow { background-image: radial-gradient(#fff 1.2px, transparent 1.6px), radial-gradient(#fff 1px, transparent 1.4px); background-size: 44px 44px, 70px 70px; background-position: 0 0, 22px 30px; animation: snow 9s linear infinite; opacity: .55; mask-image: linear-gradient(#000, transparent 75%); }
-@keyframes rain { to { background-position: -8px 26px; } }
-@keyframes snow { to { background-position: 30px 440px, 52px 470px; } }
+.sky[data-k=clear] { background: linear-gradient(180deg, #2c6bd6 0%, #1d4a9c 35%, #0f1a33 100%) fixed; }
+.sky[data-k=night] { background: linear-gradient(180deg, #0b1230 0%, #131f45 45%, #070d20 100%) fixed; }
+.sky[data-k=cloud] { background: linear-gradient(180deg, #4a5b7a 0%, #2b3a59 45%, #121b33 100%) fixed; }
+.sky[data-k=rain] { background: linear-gradient(180deg, #33435f 0%, #22304d 45%, #0d1529 100%) fixed; }
+.sky[data-k=storm] { background: linear-gradient(180deg, #2a2440 0%, #1c1830 45%, #0b0a17 100%) fixed; }
+.sky[data-k=snow] { background: linear-gradient(180deg, #7d93b8 0%, #4a5f86 45%, #1b2744 100%) fixed; }
+.sky[data-k=fog] { background: linear-gradient(180deg, #6b7486 0%, #434b5d 45%, #191e2b 100%) fixed; }
+.sky[data-k=dust] { background: linear-gradient(180deg, #b0814a 0%, #7a5532 45%, #2a1c12 100%) fixed; }
 header, nav.cities, main, .card { position: relative; z-index: 1; }
 .card { backdrop-filter: blur(10px); background: rgba(20, 34, 68, .55); border: 1px solid rgba(255,255,255,.06); animation: fadein .35s ease both; }
 @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -138,7 +133,7 @@ header, nav.cities, main, .card { position: relative; z-index: 1; }
 .tabs button { min-width: 64px; }
 .chip, .seg button, .tabs button, .d, .icon-btn, .wide { transition: transform .12s ease, background .2s; }
 .chip:active, .seg button:active, .tabs button:active, .d:active, .icon-btn:active, .wide:active { transform: scale(.96); }
-@media (prefers-reduced-motion: reduce) { #fx, .card { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .card, .cline, .now { animation: none !important; } }
 .upd { position: fixed; left: 12px; right: 12px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 2500; background: #fff; color: #15254a; border-radius: 16px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; box-shadow: 0 6px 24px #0008; animation: fadein .3s ease both; font-size: 14px; }
 .upd button { border: 0; border-radius: 12px; padding: 8px 12px; font-weight: 600; margin-inline-start: 6px; }
 .upd .go { background: var(--teal); color: #fff; } .upd .later { background: #e8edf7; color: #15254a; }
@@ -146,3 +141,21 @@ header, nav.cities, main, .card { position: relative; z-index: 1; }
 .leaflet-image-layer { image-rendering: auto; }
 .here i { display: block; width: 16px; height: 16px; border-radius: 50%; background: #2aa39c; border: 3px solid #fff; box-shadow: 0 0 0 0 #2aa39caa; animation: pulse 1.8s infinite; }
 @keyframes pulse { to { box-shadow: 0 0 0 18px #2aa39c00; } }
+
+/* v0.5 : ambiance animée et transitions */
+html { background: #0f1a33 !important; }
+body { background: transparent !important; }
+.sky { position: fixed; inset: 0; z-index: -2; opacity: 0; transition: opacity 1.2s ease; }
+#fxc { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+.cline { stroke-dasharray: 1; stroke-dashoffset: 1; animation: drawline 1s ease forwards; }
+@keyframes drawline { to { stroke-dashoffset: 0; } }
+.dd { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s ease, padding .35s; padding: 0; }
+.dd > div { overflow: hidden; min-height: 0; }
+.dd.open { grid-template-rows: 1fr; padding: 8px 0 12px; }
+.now.slide-l { animation: slidel .35s ease both; } .now.slide-r { animation: slider .35s ease both; }
+@keyframes slidel { from { opacity: .2; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@keyframes slider { from { opacity: .2; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+#splash { position: fixed; inset: 0; z-index: 5000; background: radial-gradient(circle at 50% 40%, #22407f, #0f1a33 70%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #fff; font-size: 22px; transition: opacity .45s ease; }
+#splash img { animation: pop 1.2s ease-in-out infinite alternate; filter: drop-shadow(0 8px 24px #2aa39c66); }
+#splash.out { opacity: 0; pointer-events: none; }
+@keyframes pop { from { transform: scale(.92); } to { transform: scale(1.05); } }

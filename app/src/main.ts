@@ -7,13 +7,14 @@ import { Geolocation } from '@capacitor/geolocation';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { t, setLang, getLang, dayLabel, wmoKey, type Lang } from './i18n';
 import { prayerTimes, hijriMonth } from './prayer';
-import { tick, setSky, tempCurve, rangeBar, pullToRefresh, onSwipe, share } from './ux';
+import { tick, setSky, skyKind, countUp, tempCurve, rangeBar, pullToRefresh, onSwipe, share } from './ux';
+import { initFx, setScene, pauseFx, setFxEnabled } from './fx';
 import { renderVigilance } from './vigilance';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 
 type City = { name: string; lat: number; lon: number; region?: string; gps?: boolean; alert?: boolean };
-type Hour = { time: string; temp: number; feels: number; tmin: number; tmax: number; humidity: number; precip: number; prob: number; code: number; wind: number; gust: number; dir: number; spread: number };
+type Hour = { time: string; cloud?: number; temp: number; feels: number; tmin: number; tmax: number; humidity: number; precip: number; prob: number; code: number; wind: number; gust: number; dir: number; spread: number };
 type Day = { date: string; tmin: number; tmax: number; precip: number; prob: number; code: number; gust: number; confidence: string };
 type Alert = { id: string; type: string; level: 'jaune' | 'orange' | 'rouge'; title: string; message: string; start: string; prob: number; value?: number };
 type Forecast = {
@@ -171,12 +172,15 @@ function render(c: City, f: Forecast) {
   const conf = d0?.confidence ?? 'moyenne';
   $('alerts').innerHTML = (f.alerts ?? []).map((a) => `
     <div class="alert lvl-${a.level}"><b>${t(('a_' + a.type) as any)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${esc(alertText(a))}</div></div>`).join('');
-  setSky(n.code, night(n.time), f.air?.dust ?? 0);
+  const prevT = (document.getElementById('nowtemp') as HTMLElement | null)?.dataset.v;
+  const kind = skyKind(n.code, night(n.time), f.air?.dust ?? 0);
+  setSky(kind);
+  setScene({ kind: kind as any, intensity: Math.min(1, (n.precip ?? 0) / 4 + (n.code >= 63 ? 0.3 : 0)), wind: n.wind ?? 0, windDir: n.dir ?? 270, cloud: n.cloud ?? 0, isNight: night(n.time) });
   $('now').innerHTML = `
     <button class="sharebtn" id="btn-share" aria-label="${t('share')}">⤴</button>
     <div class="place">${c.gps ? '📍 ' : ''}${esc(c.name)}<span class="muted small"> · ${Math.round(f.location.elevation)} m</span></div>
     <div class="nowcast">${nowcastLine(f.nowcast)}</div>
-    <div class="big"><span class="emoji">${icoAt(n)}</span><span class="temp">${deg(n.temp)}</span></div>
+    <div class="big"><span class="emoji">${icoAt(n)}</span><span class="temp" id="nowtemp" data-v="${prevT ?? ''}">${prevT !== undefined ? prevT + '°' : deg(n.temp)}</span></div>
     <div class="cond">${lbl(n.code)} · ${t('feels')} ${deg(n.feels)}</div>
     <div class="minmax">↓ ${deg(d0?.tmin)} &nbsp; ↑ ${deg(d0?.tmax)}</div>
     <div class="facts">
@@ -188,6 +192,7 @@ function render(c: City, f: Forecast) {
     <div class="conf conf-${conf}">${t('confidence')} ${t(('conf_' + conf) as any)} · ${t('models_between', { a: deg(n.tmin), b: deg(n.tmax) })}</div>`;
 
   const h48 = f.hourly.slice(0, 48);
+  countUp(document.getElementById('nowtemp'), Math.round(n.temp));
   $('hourly').innerHTML = `<div class="hwrap">${tempCurve(h48.map((h) => h.temp), h48.map((h) => h.prob))}<div class="hrow">${h48.map(hourCell).join('')}</div></div>`;
   const wmin = Math.min(...f.daily.map((d) => d.tmin)), wmax = Math.max(...f.daily.map((d) => d.tmax));
   $('daily').innerHTML = f.daily.map((d, i) => `
@@ -200,7 +205,7 @@ function render(c: City, f: Forecast) {
       <span class="tx">${deg(d.tmax)}</span>
       <span class="dot conf-${d.confidence}"></span>
     </button>
-    <div class="dd" id="dd-${d.date}" hidden></div>`).join('');
+    <div class="dd" id="dd-${d.date}"><div></div></div>`).join('');
 
   const max = Math.max(...f.models.map((m) => m.weight));
   $('models').innerHTML = f.models.map((m) => `
@@ -217,14 +222,15 @@ function render(c: City, f: Forecast) {
 function toggleDay(date: string) {
   const box = document.getElementById(`dd-${date}`);
   if (!box || !last) return;
-  const open = box.hidden;
-  document.querySelectorAll<HTMLElement>('.dd').forEach((e) => (e.hidden = true));
+  const open = !box.classList.contains('open');
+  tick();
+  document.querySelectorAll<HTMLElement>('.dd.open').forEach((e) => e.classList.remove('open'));
   document.querySelectorAll('.d.open').forEach((e) => e.classList.remove('open'));
   if (!open) return;
   const hs = last.hourly.filter((h) => h.time.startsWith(date));
   const rain = hs.reduce((a, h) => a + (h.precip ?? 0), 0);
   const gust = Math.max(...hs.map((h) => h.gust ?? 0));
-  box.innerHTML = `
+  box.innerHTML = `<div>
     <div class="hourly"><div class="hwrap">${tempCurve(hs.map((h) => h.temp), hs.map((h) => h.prob))}<div class="hrow">${hs.map(hourCell).join('')}</div></div></div>
     <div class="ddsum small">
       <span>💧 ${t('rain_total', { v: rain.toFixed(1) })}</span>
@@ -233,8 +239,8 @@ function toggleDay(date: string) {
     </div>
     <table class="ddt">${hs.filter((_, i) => i % 3 === 0).map((h) => `
       <tr><td>${h.time.slice(11, 13)}h</td><td>${icoAt(h)} ${lbl(h.code)}</td><td>${deg(h.temp)}</td><td>${h.prob}%</td><td>${Math.round(h.wind)} km/h ${dir(h.dir)}</td></tr>`).join('')}
-    </table>`;
-  box.hidden = false;
+    </table></div>`;
+  requestAnimationFrame(() => box.classList.add('open'));
   box.previousElementSibling?.classList.add('open');
 }
 
@@ -314,7 +320,13 @@ function fcmToken(): Promise<string> {
 }
 const b64ToU8 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 
+let pushTimer: number | undefined;
 async function pushSync(ask: boolean) {
+  if (!notifOn) return;
+  if (!ask) { clearTimeout(pushTimer); pushTimer = window.setTimeout(() => doPushSync(false), 2000); return; }
+  return doPushSync(true);
+}
+async function doPushSync(ask: boolean) {
   if (!notifOn) return;
   try {
     let body: Record<string, unknown>;
@@ -339,11 +351,12 @@ async function pushSync(ask: boolean) {
       const j = sub.toJSON();
       body = { kind: 'web', subscription: { endpoint: j.endpoint, keys: j.keys } };
     }
-    const r = await api<{ id: string }>('/api/push/register', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, id: await get('push_id'), zones: alertZones(), lang: getLang() }),
-    });
-    if (r.id) await set('push_id', r.id);
+    const payload = JSON.stringify({ ...body, id: await get('push_id'), zones: alertZones(), lang: getLang() });
+    const sig = String(payload.length) + ':' + [...payload].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0);
+    const day = new Date().toISOString().slice(0, 10);
+    if (!ask && (await get('push_sig')) === `${sig}:${day}`) return; // inchangé aujourd'hui
+    const r = await api<{ id: string }>('/api/push/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload });
+    if (r.id) { await set('push_id', r.id); await set('push_sig', `${sig}:${day}`); }
   } catch (e) { console.warn('alertes', e); }
 }
 
@@ -353,6 +366,8 @@ type Grid = { lat0: number; lon0: number; dlat: number; dlon: number; nlat: numb
 let map: L.Map | null = null;
 let mapData: { times: string[]; now: number; points: MapPoint[]; grids: Grid[] } | null = null;
 let rasters: L.ImageOverlay[] = [];
+const frameCache = new Map<string, string>(); // `${grille}:${pas}` → image
+let drawnLayer = '';
 let layer = 'rain';
 let overlay: L.LayerGroup | null = null;
 let radar: L.TileLayer | null = null;
@@ -377,7 +392,7 @@ function mapKey() { const c = cities[current]; return inDZ(c) || !c ? 'dz' : `${
 async function loadMap() {
   const c = cities[current], key = mapKey();
   loadedKey = key;
-  clearRasters();
+  clearRasters(); drawnLayer = '';
   try { mapData = await api(key === 'dz' ? '/api/map' : `/api/map?lat=${c.lat}&lon=${c.lon}`); } catch { mapData = null; }
   const r = $('hour') as HTMLInputElement;
   if (mapData) { r.max = String((mapData.times.length - 1) * 4); r.value = String(mapData.now * 4); }
@@ -396,7 +411,10 @@ function radarRGBA(mm: number): [number, number, number, number] {
 }
 
 /** Image d'une grille pour un instant fractionnaire (interpolation entre 2 heures), lissée par le navigateur. */
-function gridImage(g: Grid, f: number): string {
+function gridImage(g: Grid, f: number, k: number): string {
+  const key = `${loadedKey}:${k}:${f}`;
+  const hit = frameCache.get(key);
+  if (hit) return hit;
   const h0 = Math.floor(f), h1 = Math.min(g.p.length - 1, h0 + 1), w = f - h0;
   const src = document.createElement('canvas'); src.width = g.nlon; src.height = g.nlat;
   const ctx = src.getContext('2d')!; const img = ctx.createImageData(g.nlon, g.nlat);
@@ -406,17 +424,20 @@ function gridImage(g: Grid, f: number): string {
     img.data.set([r, gg, b, a], i * 4);
   }
   ctx.putImageData(img, 0, 0);
-  const big = document.createElement('canvas'); big.width = g.nlon * 16; big.height = g.nlat * 16;
+  const big = document.createElement('canvas'); big.width = g.nlon * 10; big.height = g.nlat * 10;
   const bx = big.getContext('2d')!; bx.imageSmoothingEnabled = true; bx.imageSmoothingQuality = 'high';
-  bx.filter = 'blur(6px)';
+  bx.filter = 'blur(4px)';
   bx.drawImage(src, 0, 0, big.width, big.height);
-  return big.toDataURL();
+  const url = big.toDataURL();
+  if (frameCache.size > 400) frameCache.clear();
+  frameCache.set(key, url);
+  return url;
 }
 
 function drawRasters(f: number) {
   if (!map || !mapData) return;
   mapData.grids.forEach((g, k) => {
-    const url = gridImage(g, f);
+    const url = gridImage(g, f, k);
     const bounds = L.latLngBounds([g.lat0 - (g.nlat - 0.5) * g.dlat, g.lon0 - g.dlon / 2], [g.lat0 + g.dlat / 2, g.lon0 + (g.nlon - 0.5) * g.dlon]);
     if (rasters[k]) rasters[k].setUrl(url).setBounds(bounds);
     else rasters[k] = L.imageOverlay(url, bounds, { opacity: 0.85, interactive: false }).addTo(map!);
@@ -429,6 +450,13 @@ const tempColor = (x: number) => (x <= -5 ? '#7b61ff' : x <= 0 ? '#4f8cff' : x <
 
 function drawLayer() {
   if (!map || !overlay) return;
+  // Animation du radar : seule l'image change, les marqueurs restent en place
+  if (layer === 'rain' && drawnLayer === `rain:${loadedKey}` && mapData) {
+    const step = +($('hour') as HTMLInputElement).value;
+    drawRasters(step / 4); timeLabel(step);
+    return;
+  }
+  drawnLayer = layer === 'rain' ? `rain:${loadedKey}` : '';
   overlay.clearLayers();
   if (radar) { map.removeLayer(radar); radar = null; }
   if (layer !== 'rain') clearRasters();
@@ -440,10 +468,7 @@ function drawLayer() {
   if (layer === 'reports') { drawReports(); return; }
   if (!mapData) return;
   const f = step / 4, h = Math.round(f);
-  const tm = mapData.times[Math.floor(f)] ?? '';
-  const min = String((step % 4) * 15).padStart(2, '0');
-  const rel = step - mapData.now * 4;
-  $('hourlbl').textContent = `${tm.slice(11, 13)}:${min}${rel === 0 ? ' · ' + t('hour_now') : rel < 0 ? ' · ' + t('past') : ''}`;
+  timeLabel(step);
   if (layer === 'rain') {
     drawRasters(f);
     for (const p of mapData.points) if (p.name) L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'dotcity', html: '<i></i>', iconSize: [6, 6] }) }).bindTooltip(`${p.name} · ${p.p[h] ?? 0} mm`).addTo(overlay);
@@ -456,6 +481,14 @@ function drawLayer() {
     if (p.name) m.bindTooltip(p.name);
   }
   youAreHere();
+}
+
+function timeLabel(step: number) {
+  if (!mapData) return;
+  const tm = mapData.times[Math.floor(step / 4)] ?? '';
+  const min = String((step % 4) * 15).padStart(2, '0');
+  const rel = step - mapData.now * 4;
+  $('hourlbl').textContent = `${tm.slice(11, 13)}:${min}${rel === 0 ? ' · ' + t('hour_now') : rel < 0 ? ' · ' + t('past') : ''}`;
 }
 
 /** Position de la ville sélectionnée (point pulsant), utile surtout hors d'Algérie. */
@@ -521,6 +554,7 @@ async function sendReport(kind: string) {
 function showTab(name: string) {
   tab = name;
   tick();
+  pauseFx(name === 'map' || name === 'vig');
   for (const n of ['weather', 'vig', 'map', 'more']) $(`tab-${n}`).hidden = n !== name;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === name));
   if (name === 'map') { initMap(); loadReports().then(drawLayer); }
@@ -536,6 +570,7 @@ function showTab(name: string) {
 }
 
 async function refresh() {
+  lastRefresh = Date.now();
   renderCities();
   const c = cities[current];
   if (!c) { $('now').innerHTML = `<div class="loading">${t('add_hint')}</div>`; return; }
@@ -609,6 +644,10 @@ $('langs').addEventListener('click', async (e) => {
   if (map) drawLayer();
 });
 
+$('fxtoggle').addEventListener('change', async (e) => {
+  const on = (e.target as HTMLInputElement).checked;
+  setFxEnabled(on); await set('fx_on', on ? '1' : '0');
+});
 $('btn-notif').addEventListener('click', async () => {
   notifOn = !notifOn;
   await set('notif_on', notifOn ? '1' : '0');
@@ -662,6 +701,9 @@ onSwipe($('now'), async (d) => {
   if (cities.length < 2) return;
   tick();
   current = (current + d + cities.length) % cities.length;
+  const card = $('now');
+  card.classList.remove('slide-l', 'slide-r'); void card.offsetWidth;
+  card.classList.add(d > 0 ? 'slide-l' : 'slide-r');
   await save(); refresh();
   document.querySelector('.chip.on')?.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' });
 });
@@ -670,7 +712,11 @@ pullToRefresh(async () => {
   if (tab === 'vig') { const c = cities[current]; await renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined).catch(() => {}); }
 });
 
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); if (cities.some((c) => c.gps)) locate(false); } });
+let lastRefresh = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || Date.now() - lastRefresh < 120_000) return;
+  refresh(); if (cities.some((c) => c.gps)) locate(false);
+});
 // ---------- Mises à jour ----------
 function updateBanner(text: string, btn: string, onGo: () => void, onLater?: () => void) {
   let el = document.getElementById('upd');
@@ -706,13 +752,17 @@ if ('serviceWorker' in navigator && !NATIVE) {
 }
 if (NATIVE) App.addListener('resume', () => { checkApkUpdate(); });
 
+initFx(() => tick(true));
+
 load().then(async () => {
+  setFxEnabled((await get('fx_on')) !== '0');
+  ($('fxtoggle') as HTMLInputElement).checked = (await get('fx_on')) !== '0';
   document.querySelectorAll('#langs button').forEach((x) => x.classList.toggle('on', (x as HTMLElement).dataset.lang === getLang()));
   const hasGps = cities.some((c) => c.gps);
-  refresh();
+  refresh().finally(() => { const sp = document.getElementById('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); } });
   // 1) position (sélectionnée si aucune position connue), 2) notifications, 3) mise à jour
   await locate(!hasGps);
   booting = false;
-  await pushSync(false);
+  await doPushSync(false);
   checkApkUpdate();
 });

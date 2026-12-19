@@ -4,25 +4,49 @@ import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Share } from '@capacitor/share';
 
-export function tick() {
-  if (Capacitor.isNativePlatform()) Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
-  else navigator.vibrate?.(8);
+export function tick(strong = false) {
+  if (Capacitor.isNativePlatform()) Haptics.impact({ style: strong ? ImpactStyle.Heavy : ImpactStyle.Light }).catch(() => {});
+  else navigator.vibrate?.(strong ? [30, 40, 60] : 8);
 }
 
-/** Ambiance du fond selon le code WMO et l'heure. */
-export function setSky(code: number, isNight: boolean, dust = 0) {
-  const sky =
-    dust >= 200 ? 'dust' :
+/** Ambiance : fond en fondu enchaîné entre deux calques + scène animée (fx.ts). */
+let skyLayer = 0;
+export function skyKind(code: number, isNight: boolean, dust = 0) {
+  return dust >= 200 ? 'dust' :
     code >= 95 ? 'storm' :
     (code >= 71 && code <= 77) || code === 85 || code === 86 ? 'snow' :
     code >= 51 ? 'rain' :
     code === 45 || code === 48 ? 'fog' :
     code === 3 ? 'cloud' :
     isNight ? 'night' : 'clear';
-  document.body.dataset.sky = sky;
-  let fx = document.getElementById('fx');
-  if (!fx) { fx = document.createElement('div'); fx.id = 'fx'; document.body.prepend(fx); }
-  fx.className = sky === 'rain' || sky === 'storm' ? 'fx-rain' : sky === 'snow' ? 'fx-snow' : '';
+}
+export function setSky(kind: string) {
+  if (document.body.dataset.sky === kind) return;
+  document.body.dataset.sky = kind;
+  let a = document.getElementById('sky0'), b = document.getElementById('sky1');
+  if (!a || !b) {
+    a = document.createElement('div'); a.id = 'sky0'; a.className = 'sky';
+    b = document.createElement('div'); b.id = 'sky1'; b.className = 'sky';
+    document.body.prepend(b); document.body.prepend(a);
+  }
+  const next = skyLayer ? a : b, prev = skyLayer ? b : a;
+  next.dataset.k = kind; next.style.opacity = '1'; prev.style.opacity = '0';
+  skyLayer = 1 - skyLayer;
+}
+
+/** Nombre qui défile jusqu'à sa valeur. */
+export function countUp(el: HTMLElement | null, to: number, suffix = '°') {
+  if (!el) return;
+  const from = parseFloat(el.dataset.v ?? '') ;
+  el.dataset.v = String(to);
+  if (!Number.isFinite(from) || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = `${to}${suffix}`; return; }
+  const t0 = performance.now(), dur = 600;
+  const step = (t: number) => {
+    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = `${Math.round(from + (to - from) * e)}${suffix}`;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 /** Courbe de température sur les heures affichées (même largeur que la bande horaire, 52 px par heure). */
@@ -41,7 +65,7 @@ export function tempCurve(temps: number[], probs: number[], cellW = 56): string 
   const rain = probs.map((p, i) => p >= 20 ? `<rect x="${i * cellW + 8}" y="${h - (p / 100) * 18}" width="${cellW - 16}" height="${(p / 100) * 18}" rx="3" fill="#5cc8ff" opacity=".35"/>` : '').join('');
   return `<svg class="curve" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
     <defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd84d" stop-opacity=".35"/><stop offset="1" stop-color="#ffd84d" stop-opacity="0"/></linearGradient></defs>
-    ${rain}<path d="${area}" fill="url(#cg)"/><path d="${d}" fill="none" stroke="#ffd84d" stroke-width="2.5" stroke-linecap="round"/>
+    ${rain}<path d="${area}" fill="url(#cg)"/><path class="cline" pathLength="1" d="${d}" fill="none" stroke="#ffd84d" stroke-width="2.5" stroke-linecap="round"/>
   </svg>`;
 }
 

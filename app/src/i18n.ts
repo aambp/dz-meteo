@@ -34,6 +34,7 @@ const fr = {
   tab_vig: 'Vigilance', v_note: 'Vigilance calculée par DZ Météo (7 modèles, 72 h) · mise à jour {h}. Pour les consignes officielles, suivez l’ONM.', v_none: 'Aucune vigilance en cours en Algérie.', v_none_one: 'Pas de vigilance.', share: 'Partager', copied: 'Copié dans le presse-papiers',
   upd_title: 'Mise à jour disponible ({v})', upd_btn: 'Installer', upd_later: 'Plus tard', upd_web: 'Nouvelle version de DZ Météo', upd_reload: 'Recharger',
   layer_sat: 'Satellite', past: 'passé', rain_note: 'Radar de prévision : pluie des 7 modèles, au quart d’heure, de −2 h à +24 h.', sat_note: 'Pluie observée par satellite (NASA GPM IMERG), avec ~5 h de retard.',
+  fx: 'Animations météo', fx_note: 'Coupées automatiquement si la batterie est faible ou si « réduire les animations » est activé.',
   min_ago: 'il y a {v} min',
 };
 type Dict = typeof fr;
@@ -71,6 +72,7 @@ const ar: Dict = {
   tab_vig: 'اليقظة', v_note: 'يقظة محسوبة من DZ Météo (7 نماذج، 72 ساعة) · تحديث {h}. للتعليمات الرسمية تابع الديوان الوطني للأرصاد الجوية.', v_none: 'لا توجد يقظة حالياً في الجزائر.', v_none_one: 'لا يقظة.', share: 'مشاركة', copied: 'تم النسخ',
   upd_title: 'تحديث متوفر ({v})', upd_btn: 'تثبيت', upd_later: 'لاحقاً', upd_web: 'إصدار جديد من DZ Météo', upd_reload: 'إعادة التحميل',
   layer_sat: 'القمر الصناعي', past: 'ماضٍ', rain_note: 'رادار التوقعات: أمطار النماذج كل ربع ساعة، من −2 س إلى +24 س.', sat_note: 'أمطار مرصودة بالقمر الصناعي (NASA GPM IMERG) بتأخر ~5 ساعات.',
+  fx: 'رسوم متحركة للطقس', fx_note: 'تتوقف تلقائياً عند ضعف البطارية أو تفعيل تقليل الحركة.',
   min_ago: 'منذ {v} د',
 };
 
@@ -107,6 +109,7 @@ const kab: Dict = {
   tab_vig: 'Aɣtal', v_note: 'Aɣtal yettwaḥseb sɣur DZ Météo (7 n yimudam, 72 isr.) · aleqqem {h}. I yiwellihen unṣiben, ḍfer ONM.', v_none: 'Ulac aɣtal tura di Lezzayer.', v_none_one: 'Ulac aɣtal.', share: 'Bḍu', copied: 'Yettwanɣel',
   upd_title: 'Aleqqem yella ({v})', upd_btn: 'Sebded', upd_later: 'Ticki', upd_web: 'Lqem amaynut n DZ Météo', upd_reload: 'Ales asali',
   layer_sat: 'Asatellit', past: 'yezri', rain_note: 'Radar n tezrawt : ageffur n yimudam, yal rbeɛ n usrag, seg −2 isr. ɣer +24 isr.', sat_note: 'Ageffur yettwaẓren s usatellit (NASA GPM IMERG), ~5 isr. n leɛḍil.',
+  fx: 'Tunigin n tegnawt', fx_note: 'Ttḥebbsent weḥd-sent ma yella ṭṭaqa n tbatrit drus.',
   min_ago: '{v} n tesdidin aya',
 };
 
