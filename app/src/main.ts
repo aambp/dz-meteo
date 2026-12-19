@@ -47,6 +47,7 @@ let current = 0;
 let last: Forecast | null = null;
 let notifOn = true;
 let tab = 'weather';
+let booting = true; // au démarrage : on demande la localisation AVANT les notifications (2 demandes simultanées = l'une est perdue sur Android)
 
 // ---------- Icônes ----------
 const ICO: Record<number, string> = {
@@ -99,7 +100,7 @@ async function save() {
   const base = API || location.origin;
   if (c) await set('widget_city', JSON.stringify({ name: c.name, lat: c.lat, lon: c.lon, api: base }));
   if (Capacitor.getPlatform() === 'android') Bridge.refresh().catch(() => {});
-  pushSync(false);
+  if (!booting) pushSync(false);
 }
 
 // ---------- API ----------
@@ -669,7 +670,7 @@ pullToRefresh(async () => {
   if (tab === 'vig') { const c = cities[current]; await renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined).catch(() => {}); }
 });
 
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); if (cities.some((c) => c.gps)) locate(false); } });
 // ---------- Mises à jour ----------
 function updateBanner(text: string, btn: string, onGo: () => void, onLater?: () => void) {
   let el = document.getElementById('upd');
@@ -707,9 +708,11 @@ if (NATIVE) App.addListener('resume', () => { checkApkUpdate(); });
 
 load().then(async () => {
   document.querySelectorAll('#langs button').forEach((x) => x.classList.toggle('on', (x as HTMLElement).dataset.lang === getLang()));
-  const first = !(await get('gps_asked'));
-  await set('gps_asked', '1');
+  const hasGps = cities.some((c) => c.gps);
   refresh();
-  locate(first);
+  // 1) position (sélectionnée si aucune position connue), 2) notifications, 3) mise à jour
+  await locate(!hasGps);
+  booting = false;
+  await pushSync(false);
   checkApkUpdate();
 });
