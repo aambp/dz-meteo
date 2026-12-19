@@ -11,6 +11,7 @@ export interface Env {
 import { register, unregister, runAlerts, vapid } from './push';
 import { nowcastAndSun, airQuality, passes, mapData, scoresNear, addReport, listReports } from './features';
 import { WILAYAS } from './wilayas';
+import { publishApk } from './publish';
 import type { Alert } from './blend';
 
 const OM = 'https://api.open-meteo.com/v1/forecast';
@@ -24,7 +25,7 @@ const LOCAL_PLACES = [
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 const json = (data: unknown, status = 200, maxAge = 600) =>
@@ -219,6 +220,10 @@ export default {
       if (url.pathname === '/api/push/key') return json({ publicKey: (await vapid(env)).publicKey, fcm: !!env.FCM_SERVICE_ACCOUNT }, 200, 3600);
       if (url.pathname === '/api/push/register' && req.method === 'POST') return json(await register(env, await req.json()), 200, 0);
       if (url.pathname.startsWith('/api/push/') && req.method === 'DELETE') { await unregister(env, url.pathname.split('/').pop()!); return json({ ok: true }, 200, 0); }
+      if (url.pathname === '/api/publish' && req.method === 'PUT') {
+        try { return json(await publishApk(env, req), 200, 0); }
+        catch (e) { return json({ error: (e as Error).message }, 403, 0); }
+      }
       if (url.pathname === '/api/version') {
         const o = await env.APK?.get('version.json');
         return json(o ? await o.json() : { code: 0, name: '0', apk: null }, 200, 300);

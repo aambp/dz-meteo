@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   test:
@@ -68,16 +69,10 @@ jobs:
           body: APK Android à installer sur le téléphone.
           files: dz-meteo.apk
           make_latest: true
-      # Publication sur meteo.amn-conseil.fr/dz-meteo.apk + annonce de la mise à jour dans l'appli
-      - name: Publier sur Cloudflare R2
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
-        working-directory: worker
+      # Publication sur meteo.amn-conseil.fr/dz-meteo.apk + annonce de la mise à jour dans l'appli.
+      # Aucun secret : le Worker vérifie le jeton OIDC signé par GitHub (dépôt aambp/dz-meteo, branche main).
+      - name: Publier l'APK
         run: |
-          npm ci || npm install
-          echo "{\"code\":$VERSION_CODE,\"name\":\"$VERSION_NAME\",\"apk\":\"https://meteo.amn-conseil.fr/dz-meteo.apk\",\"date\":\"$(date -u +%FT%TZ)\"}" > version.json
-          npx wrangler r2 object put dz-meteo-apk/dz-meteo.apk --file ../dz-meteo.apk --content-type application/vnd.android.package-archive --remote
-          npx wrangler r2 object put dz-meteo-apk/version.json --file version.json --content-type application/json --remote
-# Le Worker est déployé par Cloudflare Workers Builds à chaque push sur main.
+          TOKEN=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=dz-meteo" | jq -r .value)
+          curl -sf -X PUT -H "Authorization: Bearer $TOKEN" --data-binary @dz-meteo.apk \
+            "https://meteo.amn-conseil.fr/api/publish?code=$VERSION_CODE&name=$VERSION_NAME"
