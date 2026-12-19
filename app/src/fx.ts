@@ -90,7 +90,7 @@ function sun(size: number): HTMLCanvasElement {
   for (let i = 0; i < 12; i++) {
     x.rotate(Math.PI / 6);
     const g = x.createLinearGradient(0, 0, 0, m);
-    g.addColorStop(0, 'rgba(255,240,180,0.16)'); g.addColorStop(1, 'rgba(255,240,180,0)');
+    g.addColorStop(0, 'rgba(255,240,180,0.22)'); g.addColorStop(1, 'rgba(255,240,180,0)');
     x.fillStyle = g; x.beginPath(); x.moveTo(-14, 0); x.lineTo(14, 0); x.lineTo(60, m); x.lineTo(-60, m); x.fill();
   }
   const halo = x.createRadialGradient(0, 0, 0, 0, 0, 140);
