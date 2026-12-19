@@ -68,6 +68,21 @@
 
   <!-- Onglet Plus -->
   <main id="tab-more" class="tab" hidden>
+    <details class="card tool" data-tool="ask" open><summary data-i18n="t_ask">Assistant</summary>
+      <form id="ask-form" class="askf"><input id="ask-q" data-i18n-ph="ask_ph" autocomplete="off" /><button data-i18n="ask_btn">Demander</button></form>
+      <div id="ask-a"></div></details>
+    <details class="card tool" data-tool="summary"><summary data-i18n="t_summary">Résumé quotidien</summary>
+      <div class="kv"><span data-i18n="sum_morning">Le matin à</span><select id="sum-hour"><option value="-1" data-i18n="sum_none">Désactivé</option><option value="6">6 h</option><option value="7">7 h</option><option value="8">8 h</option><option value="9">9 h</option><option value="12">12 h</option></select></div>
+      <label class="zone"><input type="checkbox" id="sum-eve" /> <span data-i18n="sum_eve"></span></label></details>
+    <details class="card tool" data-tool="route"><summary data-i18n="t_route">Trajet</summary>
+      <div class="routef"><label><span class="muted small" data-i18n="route_from"></span><select id="route-from"></select></label><label><span class="muted small" data-i18n="route_to"></span><select id="route-to"></select></label><button id="route-go" class="wide" data-i18n="route_go">Calculer</button></div>
+      <div id="tool-route"></div></details>
+    <details class="card tool" data-tool="activities"><summary data-i18n="t_act">Activités</summary><div id="tool-activities"></div></details>
+    <details class="card tool" data-tool="cmp"><summary data-i18n="t_cmp">Comparer</summary><div id="cmp-list"></div><button id="cmp-go" class="wide" data-i18n="cmp_go">Comparer</button><div id="tool-cmp"></div></details>
+    <details class="card tool" data-tool="agri"><summary data-i18n="t_agri">Agriculture</summary><div id="tool-agri"></div></details>
+    <details class="card tool" data-tool="fire"><summary data-i18n="t_fire">Feux</summary><div id="tool-fire"></div></details>
+    <details class="card tool" data-tool="health"><summary data-i18n="t_health">Santé</summary><div id="tool-health"></div></details>
+    <details class="card tool" data-tool="climate"><summary data-i18n="t_clim">Climat</summary><div id="tool-climate"></div></details>
     <section class="card"><h2 data-i18n="zones">Zones d'alerte</h2><div id="zones"></div></section>
     <section class="card"><h2 data-i18n="air_title">Air, UV et poussières</h2><div id="air"></div></section>
     <section class="card"><h2 data-i18n="sun_title">Soleil et prières</h2><div id="sun"></div><p class="muted small" data-i18n="prayer_note"></p></section>

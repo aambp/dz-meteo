@@ -11,6 +11,8 @@ import { tick, setSky, skyKind, countUp, tempCurve, rangeBar, pullToRefresh, onS
 import { initFx, setScene, pauseFx, setFxEnabled } from './fx';
 import { renderVigilance } from './vigilance';
 import { renderSea, toggleBeach, waveRGBA } from './sea';
+import { initTools, toolsCityChanged, summaryPrefs } from './tools';
+import { shareImage } from './card';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 
@@ -352,7 +354,7 @@ async function doPushSync(ask: boolean) {
       const j = sub.toJSON();
       body = { kind: 'web', subscription: { endpoint: j.endpoint, keys: j.keys } };
     }
-    const payload = JSON.stringify({ ...body, id: await get('push_id'), zones: alertZones(), lang: getLang() });
+    const payload = JSON.stringify({ ...body, id: await get('push_id'), zones: alertZones(), lang: getLang(), summary: await summaryPrefs() });
     const sig = String(payload.length) + ':' + [...payload].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0);
     const day = new Date().toISOString().slice(0, 10);
     if (!ask && (await get('push_sig')) === `${sig}:${day}`) return; // inchangé aujourd'hui
@@ -600,6 +602,7 @@ async function refresh() {
   try {
     const f = await api<Forecast>(`/api/forecast?lat=${c.lat}&lon=${c.lon}`);
     if (cities[current] === c) render(c, f);
+    if (toolsKey !== key) { toolsKey = key; toolsCityChanged(); }
     set(key, JSON.stringify(f));
   } catch (e) {
     if (!cached) $('now').innerHTML = `<div class="loading">${t('error_load', { e: esc(String((e as Error).message)) })}</div>`;
@@ -718,7 +721,9 @@ $('now').addEventListener('click', async (e) => {
   if (!(e.target as HTMLElement).closest('#btn-share') || !last) return;
   const c = cities[current], n = last.current, d = last.daily[0];
   const txt = `${c.name} : ${deg(n.temp)}, ${lbl(n.code)} (↓${deg(d?.tmin)} ↑${deg(d?.tmax)}). ${nowcastLine(last.nowcast)}`;
-  if ((await share('DZ Météo', txt, 'https://meteo.amn-conseil.fr')) === 'copied') toast(t('copied'));
+  const ok = await shareImage({ city: c.name, temp: Math.round(n.temp), icon: icoAt(n), cond: lbl(n.code), tmin: d?.tmin, tmax: d?.tmax, line: nowcastLine(last.nowcast),
+    hours: last.hourly.slice(1, 7).map((h) => ({ h: h.time.slice(11, 13) + 'h', i: icoAt(h), t: Math.round(h.temp) })), sky: document.body.dataset.sky ?? 'clear' }, txt).catch(() => false);
+  if (!ok && (await share('DZ Météo', txt, 'https://meteo.amn-conseil.fr')) === 'copied') toast(t('copied'));
 });
 onSwipe($('now'), async (d) => {
   if (cities.length < 2) return;
@@ -736,6 +741,7 @@ pullToRefresh(async () => {
 });
 
 let lastRefresh = 0;
+let toolsKey = '';
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || Date.now() - lastRefresh < 120_000) return;
   refresh(); if (cities.some((c) => c.gps)) locate(false);
@@ -776,6 +782,7 @@ if ('serviceWorker' in navigator && !NATIVE) {
 if (NATIVE) App.addListener('resume', () => { checkApkUpdate(); });
 
 initFx(() => tick(true));
+initTools({ api, city: () => cities[current], cities: () => cities, forecast: () => last, get, set, onSummaryChange: () => { if (notifOn) doPushSync(true); else toast(t('zones_off')); } });
 
 load().then(async () => {
   setFxEnabled((await get('fx_on')) !== '0');

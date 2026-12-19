@@ -7,7 +7,7 @@ export type VWilaya = { code: string; name: string; name_ar: string; level: 'auc
 
 const COLORS = { aucune: '#2f9e5b', jaune: '#ffd84d', orange: '#ff9a3c', rouge: '#ff4b4b' } as const;
 const RANK = { aucune: 0, jaune: 1, orange: 2, rouge: 3 } as const;
-const ICON: Record<string, string> = { neige: '❄️', orage: '⛈️', pluie: '🌧️', vent: '💨', canicule: '🔥', gel: '🧊', sable: '🌪️', mer: '🌊' };
+const ICON: Record<string, string> = { neige: '❄️', orage: '⛈️', pluie: '🌧️', vent: '💨', canicule: '🔥', gel: '🧊', sable: '🌪️', mer: '🌊', feu: '🔥' };
 
 let vmap: L.Map | null = null;
 let geo: L.GeoJSON | null = null;
