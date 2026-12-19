@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "647565196752",
+    "project_id": "firely-dfe26",
+    "storage_bucket": "firely-dfe26.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:647565196752:android:d4efcce1bccf44c7d60dd5",
+        "android_client_info": {
+          "package_name": "fr.amnconseil.dzmeteo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAON3CBQwkCm_Bz48jCL140LkIk4qM5Wmk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
