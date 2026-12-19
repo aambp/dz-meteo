@@ -120,8 +120,8 @@ export async function climate(lat: number, lon: number) {
   const end = new Date(today.getTime() - 2 * 864e5).toISOString().slice(0, 10);   // l'archive a ~2 jours de retard
   const start = new Date(today.getTime() - 9 * 864e5).toISOString().slice(0, 10);
   const [recent, normals] = await Promise.all([
-    getJson<any>(`${ARCHIVE}?latitude=${la}&longitude=${lo}&start_date=${start}&end_date=${end}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&models=era5_land&timezone=${TZ}`, 21600),
-    getJson<any>(`${ARCHIVE}?latitude=${la}&longitude=${lo}&start_date=1991-01-01&end_date=2020-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&models=era5_land&timezone=${TZ}`, 30 * 86400),
+    getJson<any>(`${ARCHIVE}?latitude=${la}&longitude=${lo}&start_date=${start}&end_date=${end}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=${TZ}`, 21600),
+    getJson<any>(`${ARCHIVE}?latitude=${la}&longitude=${lo}&start_date=1991-01-01&end_date=2020-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=${TZ}`, 30 * 86400),
   ]);
   const md = today.toISOString().slice(5, 10);
   const same = normals.daily.time.map((t: string, i: number) => ({ t, i })).filter((x: any) => x.t.slice(5, 10) === md);
