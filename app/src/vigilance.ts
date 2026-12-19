@@ -49,6 +49,7 @@ export async function renderVigilance(api: <T>(p: string) => Promise<T>, focus?:
       },
     }).addTo(vmap);
     if (focus) vmap.setView([focus.lat, focus.lon], 6);
+    else vmap.fitBounds([[19, -8.7], [37.2, 12]]);
   }
 
   const active = data.wilayas.filter((w) => w.level !== 'aucune').sort((a, b) => RANK[b.level] - RANK[a.level] || a.code.localeCompare(b.code));

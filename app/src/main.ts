@@ -36,6 +36,9 @@ const DEFAULTS: City[] = [
   { name: 'Tizi Ouzou', lat: 36.7169, lon: 4.0497, region: 'Wilaya de Tizi Ouzou' },
   { name: 'Alger', lat: 36.7538, lon: 3.0588, region: "Wilaya d'Alger" },
 ];
+/** La carte ne suit la ville que si elle est en Algérie (sinon vue nationale). */
+const inDZ = (c?: { lat: number; lon: number }) => !!c && c.lat > 18.9 && c.lat < 37.3 && c.lon > -8.8 && c.lon < 12;
+const DZ_BOUNDS: L.LatLngBoundsExpression = [[19, -8.7], [37.2, 12]];
 const REPORT_KINDS = ['soleil', 'nuages', 'pluie', 'averse', 'orage', 'grele', 'neige', 'brouillard', 'sable', 'vent'] as const;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -358,12 +361,12 @@ let playing: number | undefined;
 
 function initMap() {
   if (map) { setTimeout(() => map!.invalidateSize(), 50); return; }
-  map = L.map('map', { zoomControl: false, minZoom: 4, maxZoom: 10 }).setView([34.5, 3], 5);
+  map = L.map('map', { zoomControl: false, minZoom: 4, maxZoom: 10 }).fitBounds(DZ_BOUNDS);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxZoom: 16 }).addTo(map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
   overlay = L.layerGroup().addTo(map);
   const c = cities[current];
-  if (c) map.setView([c.lat, c.lon], 7);
+  if (inDZ(c)) map.setView([c.lat, c.lon], 7);
   loadMap();
 }
 
@@ -503,7 +506,7 @@ function showTab(name: string) {
   for (const n of ['weather', 'vig', 'map', 'more']) $(`tab-${n}`).hidden = n !== name;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === name));
   if (name === 'map') { initMap(); loadReports().then(drawLayer); }
-  if (name === 'vig') { const c = cities[current]; renderVigilance(api, c ? { lat: c.lat, lon: c.lon } : undefined).catch((e) => toast(String(e.message ?? e))); }
+  if (name === 'vig') { const c = cities[current]; renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined).catch((e) => toast(String(e.message ?? e))); }
   if (name === 'more') { renderPasses(); const c = cities[current]; if (c) renderScores(c); }
   window.scrollTo(0, 0);
 }
@@ -525,7 +528,7 @@ async function refresh() {
     else toast(t('error_load', { e: esc(String((e as Error).message)) }));
   }
   if (tab === 'more') renderScores(c);
-  if (map && tab === 'map') map.setView([c.lat, c.lon], Math.max(map.getZoom(), 7));
+  if (map && tab === 'map') { if (inDZ(c)) map.setView([c.lat, c.lon], Math.max(map.getZoom(), 7)); else map.fitBounds(DZ_BOUNDS); }
 }
 
 // ---------- Interactions ----------
@@ -640,7 +643,7 @@ onSwipe($('now'), async (d) => {
 });
 pullToRefresh(async () => {
   await refresh();
-  if (tab === 'vig') { const c = cities[current]; await renderVigilance(api, c ? { lat: c.lat, lon: c.lon } : undefined).catch(() => {}); }
+  if (tab === 'vig') { const c = cities[current]; await renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined).catch(() => {}); }
 });
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
