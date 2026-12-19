@@ -138,7 +138,22 @@ async function grid(lat0: number, lat1: number, lon0: number, lon1: number, step
 }
 
 /** Carte : villes (températures, temps) + 2 grilles régulières de pluie (nord 0,5°, sud 1,5°) pour l'animation façon radar. */
-export async function mapData() {
+export async function mapData(lat?: number, lon?: number) {
+  // Hors d'Algérie : grille et points autour de la position de l'utilisateur (±3° lat, ±4° lon)
+  if (lat !== undefined && lon !== undefined && Number.isFinite(lat) && Number.isFinite(lon) && !(lat > 18.9 && lat < 37.3 && lon > -8.8 && lon < 12)) {
+    const la = Math.round(lat), lo = Math.round(lon);
+    const tt = { v: [] as string[] };
+    const g = await grid(la - 3, la + 3, lo - 4, lo + 4, 0.5, tt);
+    const pts: { name?: string; lat: number; lon: number }[] = [];
+    for (let a = la - 2.5; a <= la + 2.5; a += 1) for (let b = lo - 3.5; b <= lo + 3.5; b += 1) pts.push({ lat: a, lon: b });
+    const res = await fetchPoints(pts, 'temperature_2m,precipitation,weather_code', '&past_hours=2&forecast_hours=24', 7200);
+    const nowIdx = Math.max(0, tt.v.findIndex((t) => t.slice(0, 13) === new Date(Date.now() + 3600e3).toISOString().slice(0, 13)));
+    return {
+      times: tt.v, now: nowIdx, local: true,
+      points: pts.map((c, i) => ({ ...c, t: res[i].temperature_2m.map((x: number) => Math.round(x)), p: res[i].precipitation.map((x: number) => r1(x) ?? 0), c: res[i].weather_code })),
+      grids: [g],
+    };
+  }
   const cityPts = CITIES.map(([name, lat, lon]) => ({ name, lat, lon }));
   const cityRes = await fetchPoints(cityPts, 'temperature_2m,precipitation,weather_code', '&past_hours=2&forecast_hours=24', 7200);
   const tt = { v: [] as string[] };

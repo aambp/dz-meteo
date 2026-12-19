@@ -144,3 +144,5 @@ header, nav.cities, main, .card { position: relative; z-index: 1; }
 .upd .go { background: var(--teal); color: #fff; } .upd .later { background: #e8edf7; color: #15254a; }
 .dotcity i { display: block; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0008; }
 .leaflet-image-layer { image-rendering: auto; }
+.here i { display: block; width: 16px; height: 16px; border-radius: 50%; background: #2aa39c; border: 3px solid #fff; box-shadow: 0 0 0 0 #2aa39caa; animation: pulse 1.8s infinite; }
+@keyframes pulse { to { box-shadow: 0 0 0 18px #2aa39c00; } }

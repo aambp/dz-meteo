@@ -233,7 +233,10 @@ export default {
         if (!o) return new Response('APK pas encore publié', { status: 404 });
         return new Response(o.body, { headers: { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': 'attachment; filename="dz-meteo.apk"', 'Cache-Control': 'no-cache' } });
       }
-      if (url.pathname === '/api/map') return json(await mapData(), 200, 1800);
+      if (url.pathname === '/api/map') {
+        const la = url.searchParams.get('lat'), lo = url.searchParams.get('lon');
+        return json(await mapData(la ? Number(la) : undefined, lo ? Number(lo) : undefined), 200, 1800);
+      }
       if (url.pathname === '/api/vigilance') {
         let { results } = await env.DB.prepare('SELECT code, level, alerts, updated FROM vigilance').all<{ code: string; level: string; alerts: string; updated: number }>();
         if (!results.length && url.searchParams.has('build')) { await computeVigilance(env); ({ results } = await env.DB.prepare('SELECT code, level, alerts, updated FROM vigilance').all()); }

@@ -361,17 +361,23 @@ let playing: number | undefined;
 
 function initMap() {
   if (map) { setTimeout(() => map!.invalidateSize(), 50); return; }
-  map = L.map('map', { zoomControl: false, minZoom: 4, maxZoom: 10 }).fitBounds(DZ_BOUNDS);
+  map = L.map('map', { zoomControl: false, minZoom: 3, maxZoom: 10 }).fitBounds(DZ_BOUNDS);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxZoom: 16 }).addTo(map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
   overlay = L.layerGroup().addTo(map);
   const c = cities[current];
-  if (inDZ(c)) map.setView([c.lat, c.lon], 7);
+  if (c) map.setView([c.lat, c.lon], 7);
   loadMap();
 }
 
+/** En Algérie : carte nationale ; ailleurs : carte autour de la ville sélectionnée. */
+let loadedKey = '';
+function mapKey() { const c = cities[current]; return inDZ(c) || !c ? 'dz' : `${Math.round(c.lat)},${Math.round(c.lon)}`; }
 async function loadMap() {
-  try { mapData = await api('/api/map'); } catch { mapData = null; }
+  const c = cities[current], key = mapKey();
+  loadedKey = key;
+  clearRasters();
+  try { mapData = await api(key === 'dz' ? '/api/map' : `/api/map?lat=${c.lat}&lon=${c.lon}`); } catch { mapData = null; }
   const r = $('hour') as HTMLInputElement;
   if (mapData) { r.max = String((mapData.times.length - 1) * 4); r.value = String(mapData.now * 4); }
   drawLayer();
@@ -439,13 +445,24 @@ function drawLayer() {
   $('hourlbl').textContent = `${tm.slice(11, 13)}:${min}${rel === 0 ? ' · ' + t('hour_now') : rel < 0 ? ' · ' + t('past') : ''}`;
   if (layer === 'rain') {
     drawRasters(f);
-    for (const p of mapData.points) L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'dotcity', html: '<i></i>', iconSize: [6, 6] }) }).bindTooltip(`${p.name} · ${p.p[h] ?? 0} mm`).addTo(overlay);
+    for (const p of mapData.points) if (p.name) L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'dotcity', html: '<i></i>', iconSize: [6, 6] }) }).bindTooltip(`${p.name} · ${p.p[h] ?? 0} mm`).addTo(overlay);
+    youAreHere();
     return;
   }
   for (const p of mapData.points) {
     const x = p.t[h];
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'tlabel', html: `<b style="background:${tempColor(x)}">${x}°</b>`, iconSize: [34, 20] }) }).bindTooltip(p.name ?? '').addTo(overlay);
+    const m = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'tlabel', html: `<b style="background:${tempColor(x)}">${x}°</b>`, iconSize: [34, 20] }) }).addTo(overlay);
+    if (p.name) m.bindTooltip(p.name);
   }
+  youAreHere();
+}
+
+/** Position de la ville sélectionnée (point pulsant), utile surtout hors d'Algérie. */
+function youAreHere() {
+  const c = cities[current];
+  if (!c || !overlay) return;
+  L.marker([c.lat, c.lon], { icon: L.divIcon({ className: 'here', html: '<i></i>', iconSize: [16, 16] }), zIndexOffset: 1000 })
+    .bindTooltip(`${c.gps ? '📍 ' : ''}${c.name}${last ? ` · ${deg(last.current.temp)}` : ''}`).addTo(overlay);
 }
 
 /** Pluie observée par satellite (NASA GPM IMERG, 30 min, ~5 h de délai). */
@@ -506,7 +523,13 @@ function showTab(name: string) {
   for (const n of ['weather', 'vig', 'map', 'more']) $(`tab-${n}`).hidden = n !== name;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === name));
   if (name === 'map') { initMap(); loadReports().then(drawLayer); }
-  if (name === 'vig') { const c = cities[current]; renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined).catch((e) => toast(String(e.message ?? e))); }
+  if (name === 'vig') {
+    const c = cities[current];
+    renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined).catch((e) => toast(String(e.message ?? e)));
+    // hors d'Algérie : vigilance calculée à la position (mêmes 7 modèles)
+    $('vlocal').innerHTML = c && !inDZ(c) && last ? `<section class="card"><h2>${c.gps ? '📍 ' : ''}${esc(c.name)}</h2>${
+      last.alerts.length ? last.alerts.map((a) => `<div class="alert lvl-${a.level}"><b>${t(('a_' + a.type) as any)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${esc(alertText(a))}</div></div>`).join('') : `<p class="muted">${t('v_none_one')}</p>`}</section>` : '';
+  }
   if (name === 'more') { renderPasses(); const c = cities[current]; if (c) renderScores(c); }
   window.scrollTo(0, 0);
 }
@@ -528,7 +551,7 @@ async function refresh() {
     else toast(t('error_load', { e: esc(String((e as Error).message)) }));
   }
   if (tab === 'more') renderScores(c);
-  if (map && tab === 'map') { if (inDZ(c)) map.setView([c.lat, c.lon], Math.max(map.getZoom(), 7)); else map.fitBounds(DZ_BOUNDS); }
+  if (map && tab === 'map') { map.setView([c.lat, c.lon], Math.max(map.getZoom(), 7)); if (mapKey() !== loadedKey) loadMap(); }
 }
 
 // ---------- Interactions ----------
