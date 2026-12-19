@@ -159,3 +159,19 @@ body { background: transparent !important; }
 #splash img { animation: pop 1.2s ease-in-out infinite alternate; filter: drop-shadow(0 8px 24px #2aa39c66); }
 #splash.out { opacity: 0; pointer-events: none; }
 @keyframes pop { from { transform: scale(.92); } to { transform: scale(1.05); } }
+
+/* v0.6 : mer et plages */
+.tabs button { min-width: 0; flex: 1; font-size: 11px; }
+.beach { width: 100%; display: grid; grid-template-columns: 12px 1fr auto auto auto; gap: 8px; align-items: center; background: none; border: 0; border-top: 1px solid #253a66; color: inherit; font: inherit; padding: 10px 0; text-align: start; }
+.beach:first-child { border-top: 0; }
+.bn { display: flex; flex-direction: column; } .bv { font-size: 13px; white-space: nowrap; }
+.flag { display: inline-block; width: 12px; height: 12px; border-radius: 3px; } .flag.sm { width: 9px; height: 9px; margin: 2px auto 0; }
+.flagline { border-inline-start: 4px solid; padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,.06); margin-bottom: 8px; display: flex; gap: 8px; align-items: center; }
+.grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.grid4 > div { background: rgba(255,255,255,.06); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.sea-h .b { font-size: 13px; }
+.arr { display: inline-block; font-style: normal; color: #9fd7ff; }
+.sector { padding: 8px 0; border-top: 1px solid #253a66; } .sector:first-child { border-top: 0; }
+.sdays { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+.sdays > div { background: rgba(255,255,255,.06); border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+h3.small { margin: 12px 0 4px; text-transform: uppercase; letter-spacing: .05em; }

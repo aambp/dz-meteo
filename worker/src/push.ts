@@ -12,11 +12,11 @@ const LANGS = ['fr', 'ar', 'kab'];
 // Textes des notifications (le tamazight est à faire relire par un locuteur)
 const T: Record<string, { title: Record<string, string>; level: Record<string, string>; from: string; lvl: string }> = {
   ar: {
-    title: { neige: '❄️ ثلوج متوقعة', orage: '⛈️ عواصف رعدية', pluie: '🌧️ أمطار غزيرة', vent: '💨 رياح قوية', canicule: '🔥 حرارة شديدة', gel: '🧊 صقيع', sable: '🌪️ رياح رملية' },
+    title: { neige: '❄️ ثلوج متوقعة', orage: '⛈️ عواصف رعدية', pluie: '🌧️ أمطار غزيرة', vent: '💨 رياح قوية', canicule: '🔥 حرارة شديدة', gel: '🧊 صقيع', sable: '🌪️ رياح رملية', mer: '🌊 بحر هائج' },
     level: { jaune: 'أصفر', orange: 'برتقالي', rouge: 'أحمر' }, from: 'ابتداءً من', lvl: 'مستوى اليقظة',
   },
   kab: {
-    title: { neige: '❄️ Adfel', orage: '⛈️ Ajajiḥ', pluie: '🌧️ Ageffur aṭas', vent: '💨 Aḍu iǧehden', canicule: '🔥 Ẓẓɣel', gel: '🧊 Agris', sable: '🌪️ Aḍu n yijdi' },
+    title: { neige: '❄️ Adfel', orage: '⛈️ Ajajiḥ', pluie: '🌧️ Ageffur aṭas', vent: '💨 Aḍu iǧehden', canicule: '🔥 Ẓẓɣel', gel: '🧊 Agris', sable: '🌪️ Aḍu n yijdi', mer: '🌊 Lebḥer yerfa' },
     level: { jaune: 'awraɣ', orange: 'aćinawi', rouge: 'azeggaɣ' }, from: 'Seg', lvl: 'aswir',
   },
 };

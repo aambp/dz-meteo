@@ -35,6 +35,7 @@ const fr = {
   upd_title: 'Mise à jour disponible ({v})', upd_btn: 'Installer', upd_later: 'Plus tard', upd_web: 'Nouvelle version de DZ Météo', upd_reload: 'Recharger',
   layer_sat: 'Satellite', past: 'passé', rain_note: 'Radar de prévision : pluie des 7 modèles, au quart d’heure, de −2 h à +24 h.', sat_note: 'Pluie observée par satellite (NASA GPM IMERG), avec ~5 h de retard.',
   fx: 'Animations météo', fx_note: 'Coupées automatiquement si la batterie est faible ou si « réduire les animations » est activé.',
+  tab_sea: 'Mer', sea_bulletin: 'Bulletin côtier', beaches: 'Plages', water: 'Eau', waves: 'Vagues', swell: 'Houle', period: 'période', wind: 'Vent', gust: 'rafales', knots: 'nds', current: 'Courant', visibility: 'Visibilité', km_away: 'à {v} km', layer_waves: 'Vagues', a_mer: '🌊 Mer forte', flag_vert: 'Baignade : bonnes conditions', flag_orange: 'Baignade : prudence', flag_rouge: 'Baignade : déconseillée', flag_note: 'Indicateur calculé (vagues, rafales, orage) : respectez toujours le drapeau du poste de secours.', sea_calme: 'calme', sea_belle: 'belle', 'sea_peu agitée': 'peu agitée', sea_agitée: 'agitée', sea_forte: 'forte', 'sea_très forte': 'très forte', sea_grosse: 'grosse', sea: 'Mer', next72: 'Prochaines 72 h', days7m: '7 jours en mer',
   min_ago: 'il y a {v} min',
 };
 type Dict = typeof fr;
@@ -73,6 +74,7 @@ const ar: Dict = {
   upd_title: 'تحديث متوفر ({v})', upd_btn: 'تثبيت', upd_later: 'لاحقاً', upd_web: 'إصدار جديد من DZ Météo', upd_reload: 'إعادة التحميل',
   layer_sat: 'القمر الصناعي', past: 'ماضٍ', rain_note: 'رادار التوقعات: أمطار النماذج كل ربع ساعة، من −2 س إلى +24 س.', sat_note: 'أمطار مرصودة بالقمر الصناعي (NASA GPM IMERG) بتأخر ~5 ساعات.',
   fx: 'رسوم متحركة للطقس', fx_note: 'تتوقف تلقائياً عند ضعف البطارية أو تفعيل تقليل الحركة.',
+  tab_sea: 'البحر', sea_bulletin: 'النشرة الساحلية', beaches: 'الشواطئ', water: 'الماء', waves: 'الأمواج', swell: 'الموج العميق', period: 'الدورة', wind: 'الرياح', gust: 'هبات', knots: 'عقدة', current: 'التيار', visibility: 'الرؤية', km_away: 'على بعد {v} كم', layer_waves: 'الأمواج', a_mer: '🌊 بحر هائج', flag_vert: 'السباحة: ظروف جيدة', flag_orange: 'السباحة: الحذر', flag_rouge: 'السباحة: غير منصوح بها', flag_note: 'مؤشر محسوب (الأمواج، الهبات، العواصف): احترم دائماً راية مركز الحراسة.', sea_calme: 'هادئ', sea_belle: 'لطيف', 'sea_peu agitée': 'مضطرب قليلاً', sea_agitée: 'مضطرب', sea_forte: 'هائج', 'sea_très forte': 'هائج جداً', sea_grosse: 'عاتٍ', sea: 'البحر', next72: 'الـ72 ساعة القادمة', days7m: '7 أيام في البحر',
   min_ago: 'منذ {v} د',
 };
 
@@ -110,6 +112,7 @@ const kab: Dict = {
   upd_title: 'Aleqqem yella ({v})', upd_btn: 'Sebded', upd_later: 'Ticki', upd_web: 'Lqem amaynut n DZ Météo', upd_reload: 'Ales asali',
   layer_sat: 'Asatellit', past: 'yezri', rain_note: 'Radar n tezrawt : ageffur n yimudam, yal rbeɛ n usrag, seg −2 isr. ɣer +24 isr.', sat_note: 'Ageffur yettwaẓren s usatellit (NASA GPM IMERG), ~5 isr. n leɛḍil.',
   fx: 'Tunigin n tegnawt', fx_note: 'Ttḥebbsent weḥd-sent ma yella ṭṭaqa n tbatrit drus.',
+  tab_sea: 'Lebḥer', sea_bulletin: 'Tasertit n teftist', beaches: 'Tiftisin', water: 'Aman', waves: 'Lemwaj', swell: 'Lemwaj iqbuṛen', period: 'akud', wind: 'Aḍu', gust: 'tibeḥbaḥ', knots: 'nds', current: 'Asuddu', visibility: 'Tamuɣli', km_away: '{v} km', layer_waves: 'Lemwaj', a_mer: '🌊 Lebḥer yerfa', flag_vert: 'Aɛummu : yelha', flag_orange: 'Aɛummu : ɣur-k', flag_rouge: 'Aɛummu : ulac', flag_note: 'Asmal yettwaḥseb : ḍfer yal tikkelt acenyal n wemḥaḍi.', sea_calme: 'yehda', sea_belle: 'yelha', 'sea_peu agitée': 'yenhezz cwiṭ', sea_agitée: 'yenhezz', sea_forte: 'yerfa', 'sea_très forte': 'yerfa aṭas', sea_grosse: 'yewɛer', sea: 'Lebḥer', next72: '72 n yisragen', days7m: '7 n wussan deg lebḥer',
   min_ago: '{v} n tesdidin aya',
 };
 

@@ -182,7 +182,7 @@ export function perModel(om: OMResponse, i: number, w: Weights) {
 
 // ---------- Alertes ----------
 
-export type AlertType = 'neige' | 'orage' | 'pluie' | 'vent' | 'canicule' | 'gel' | 'sable';
+export type AlertType = 'neige' | 'orage' | 'pluie' | 'vent' | 'canicule' | 'gel' | 'sable' | 'mer';
 export interface Alert {
   id: string; type: AlertType; level: 'jaune' | 'orange' | 'rouge';
   title: string; message: string; start: string; end: string; prob: number; value?: number;
@@ -205,7 +205,7 @@ const RULES: { type: AlertType; min: number; test: (om: OMResponse, m: Model, i:
 
 export const TITLE: Record<AlertType, string> = {
   neige: '❄️ Neige attendue', orage: '⛈️ Orages', pluie: '🌧️ Fortes pluies',
-  vent: '💨 Rafales violentes', canicule: '🔥 Fortes chaleurs', gel: '🧊 Gel', sable: '🌪️ Vent de sable',
+  vent: '💨 Rafales violentes', canicule: '🔥 Fortes chaleurs', gel: '🧊 Gel', sable: '🌪️ Vent de sable', mer: '🌊 Mer forte',
 };
 
 export const fmt = (iso: string) => {

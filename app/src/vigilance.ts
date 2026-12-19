@@ -7,7 +7,7 @@ export type VWilaya = { code: string; name: string; name_ar: string; level: 'auc
 
 const COLORS = { aucune: '#2f9e5b', jaune: '#ffd84d', orange: '#ff9a3c', rouge: '#ff4b4b' } as const;
 const RANK = { aucune: 0, jaune: 1, orange: 2, rouge: 3 } as const;
-const ICON: Record<string, string> = { neige: '❄️', orage: '⛈️', pluie: '🌧️', vent: '💨', canicule: '🔥', gel: '🧊', sable: '🌪️' };
+const ICON: Record<string, string> = { neige: '❄️', orage: '⛈️', pluie: '🌧️', vent: '💨', canicule: '🔥', gel: '🧊', sable: '🌪️', mer: '🌊' };
 
 let vmap: L.Map | null = null;
 let geo: L.GeoJSON | null = null;
@@ -22,7 +22,7 @@ function when(iso: string) {
 }
 
 export function alertLine(a: VAlert) {
-  const unit = a.type === 'neige' ? ' cm' : a.type === 'vent' ? ' km/h' : a.type === 'pluie' ? ' mm/h' : a.type === 'sable' ? ' µg/m³' : '°C';
+  const unit = a.type === 'neige' ? ' cm' : a.type === 'vent' ? ' km/h' : a.type === 'pluie' ? ' mm/h' : a.type === 'sable' ? ' µg/m³' : a.type === 'mer' ? ' m' : '°C';
   return `${ICON[a.type] ?? ''} ${t(('a_' + a.type) as any).replace(/^\S+\s/, '')} · ${when(a.start)} → ${a.end.slice(11, 13)}h${a.value !== undefined && a.value !== null ? ` · ${a.value}${unit}` : ''}`;
 }
 

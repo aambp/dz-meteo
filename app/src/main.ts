@@ -10,6 +10,7 @@ import { prayerTimes, hijriMonth } from './prayer';
 import { tick, setSky, skyKind, countUp, tempCurve, rangeBar, pullToRefresh, onSwipe, share } from './ux';
 import { initFx, setScene, pauseFx, setFxEnabled } from './fx';
 import { renderVigilance } from './vigilance';
+import { renderSea, toggleBeach, waveRGBA } from './sea';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 
@@ -155,7 +156,7 @@ function alertText(a: Alert) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const di = Math.round((new Date(a.start.slice(0, 10) + 'T00:00').getTime() - today.getTime()) / 864e5);
   const when = `${dayLabel(a.start.slice(0, 10), di)} ${a.start.slice(11, 13)}h`;
-  const unit = a.type === 'neige' ? ' cm' : a.type === 'vent' ? ' km/h' : a.type === 'pluie' ? ' mm/h' : a.type === 'sable' ? ' µg/m³' : '°C';
+  const unit = a.type === 'neige' ? ' cm' : a.type === 'vent' ? ' km/h' : a.type === 'pluie' ? ' mm/h' : a.type === 'sable' ? ' µg/m³' : a.type === 'mer' ? ' m' : '°C';
   return `${t('from')} ${when}${a.value !== undefined && a.value !== null ? ` · ${a.value}${unit}` : ''} · ${a.prob}%`;
 }
 
@@ -411,16 +412,17 @@ function radarRGBA(mm: number): [number, number, number, number] {
 }
 
 /** Image d'une grille pour un instant fractionnaire (interpolation entre 2 heures), lissée par le navigateur. */
-function gridImage(g: Grid, f: number, k: number): string {
-  const key = `${loadedKey}:${k}:${f}`;
+function gridImage(g: Grid, f: number, k: number, color = radarRGBA, prefix = 'r'): string {
+  const key = `${prefix}:${loadedKey}:${k}:${f}`;
   const hit = frameCache.get(key);
   if (hit) return hit;
   const h0 = Math.floor(f), h1 = Math.min(g.p.length - 1, h0 + 1), w = f - h0;
   const src = document.createElement('canvas'); src.width = g.nlon; src.height = g.nlat;
   const ctx = src.getContext('2d')!; const img = ctx.createImageData(g.nlon, g.nlat);
   for (let i = 0; i < g.nlat * g.nlon; i++) {
-    const mm = (g.p[h0]?.[i] ?? 0) * (1 - w) + (g.p[h1]?.[i] ?? 0) * w;
-    const [r, gg, b, a] = radarRGBA(mm);
+    const v0 = g.p[h0]?.[i] ?? 0, v1 = g.p[h1]?.[i] ?? 0;
+    const mm = v0 < 0 || v1 < 0 ? -1 : v0 * (1 - w) + v1 * w;
+    const [r, gg, b, a] = color(mm);
     img.data.set([r, gg, b, a], i * 4);
   }
   ctx.putImageData(img, 0, 0);
@@ -443,7 +445,22 @@ function drawRasters(f: number) {
     else rasters[k] = L.imageOverlay(url, bounds, { opacity: 0.85, interactive: false }).addTo(map!);
   });
 }
-function clearRasters() { rasters.forEach((r) => r.remove()); rasters = []; }
+function clearRasters() { rasters.forEach((r) => r.remove()); rasters = []; waveRaster?.remove(); waveRaster = null; }
+
+// Couche « Vagues » (Méditerranée algérienne, 24 h)
+let seaData: { times: string[]; now: number; grid: { lat0: number; lon0: number; dlat: number; dlon: number; nlat: number; nlon: number; h: number[][]; d: number[][] } } | null = null;
+let waveRaster: L.ImageOverlay | null = null;
+async function drawWaves(step: number) {
+  if (!map) return;
+  if (!seaData) { try { seaData = await api('/api/sea-map'); } catch { return; } }
+  const sd = seaData!, g = sd.grid;
+  const hNow = mapData ? step / 4 - mapData.now : 0;
+  const f = Math.max(0, Math.min(sd.times.length - 1, sd.now + hNow));
+  const url = gridImage({ lat0: g.lat0, lon0: g.lon0, dlat: g.dlat, dlon: g.dlon, nlat: g.nlat, nlon: g.nlon, p: g.h }, f, 9, waveRGBA, 'w');
+  const bounds = L.latLngBounds([g.lat0 - (g.nlat - 0.5) * g.dlat, g.lon0 - g.dlon / 2], [g.lat0 + g.dlat / 2, g.lon0 + (g.nlon - 0.5) * g.dlon]);
+  if (waveRaster) waveRaster.setUrl(url); else waveRaster = L.imageOverlay(url, bounds, { opacity: 0.8, interactive: false }).addTo(map);
+  timeLabel(step);
+}
 
 const rainColor = (mm: number) => (mm >= 10 ? '#d63aff' : mm >= 5 ? '#ff3b3b' : mm >= 2 ? '#ff9b2f' : mm >= 1 ? '#ffe14d' : mm >= 0.3 ? '#3fd3ff' : mm >= 0.1 ? '#2a87c9' : '');
 const tempColor = (x: number) => (x <= -5 ? '#7b61ff' : x <= 0 ? '#4f8cff' : x <= 8 ? '#3fc2ff' : x <= 15 ? '#2aa39c' : x <= 22 ? '#9bd25b' : x <= 28 ? '#ffd84d' : x <= 34 ? '#ff9a3c' : x <= 40 ? '#ff5a5a' : '#b0124a');
@@ -451,19 +468,20 @@ const tempColor = (x: number) => (x <= -5 ? '#7b61ff' : x <= 0 ? '#4f8cff' : x <
 function drawLayer() {
   if (!map || !overlay) return;
   // Animation du radar : seule l'image change, les marqueurs restent en place
-  if (layer === 'rain' && drawnLayer === `rain:${loadedKey}` && mapData) {
+  if ((layer === 'rain' || layer === 'waves') && drawnLayer === `${layer}:${loadedKey}` && mapData) {
     const step = +($('hour') as HTMLInputElement).value;
-    drawRasters(step / 4); timeLabel(step);
+    if (layer === 'rain') { drawRasters(step / 4); timeLabel(step); } else drawWaves(step);
     return;
   }
-  drawnLayer = layer === 'rain' ? `rain:${loadedKey}` : '';
+  drawnLayer = layer === 'rain' || layer === 'waves' ? `${layer}:${loadedKey}` : '';
   overlay.clearLayers();
   if (radar) { map.removeLayer(radar); radar = null; }
-  if (layer !== 'rain') clearRasters();
+  clearRasters();
   const step = +($('hour') as HTMLInputElement).value;
   $('timebar').hidden = layer === 'reports';
   $('mapnote').textContent = layer === 'radar' ? t('radar_note') : layer === 'sat' ? t('sat_note') : layer === 'rain' ? t('rain_note') : '';
   if (layer === 'radar') { drawRadar(step); return; }
+  if (layer === 'waves') { drawWaves(step); youAreHere(); return; }
   if (layer === 'sat') { drawSat(); return; }
   if (layer === 'reports') { drawReports(); return; }
   if (!mapData) return;
@@ -555,7 +573,7 @@ function showTab(name: string) {
   tab = name;
   tick();
   pauseFx(name === 'map' || name === 'vig');
-  for (const n of ['weather', 'vig', 'map', 'more']) $(`tab-${n}`).hidden = n !== name;
+  for (const n of ['weather', 'vig', 'sea', 'map', 'more']) $(`tab-${n}`).hidden = n !== name;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === name));
   if (name === 'map') { initMap(); loadReports().then(drawLayer); }
   if (name === 'vig') {
@@ -565,6 +583,7 @@ function showTab(name: string) {
     $('vlocal').innerHTML = c && !inDZ(c) && last ? `<section class="card"><h2>${c.gps ? '📍 ' : ''}${esc(c.name)}</h2>${
       last.alerts.length ? last.alerts.map((a) => `<div class="alert lvl-${a.level}"><b>${t(('a_' + a.type) as any)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${esc(alertText(a))}</div></div>`).join('') : `<p class="muted">${t('v_none_one')}</p>`}</section>` : '';
   }
+  if (name === 'sea') { const c = cities[current]; renderSea(api, c ? { lat: c.lat, lon: c.lon } : undefined).catch((e) => toast(String(e.message ?? e))); }
   if (name === 'more') { renderPasses(); const c = cities[current]; if (c) renderScores(c); }
   window.scrollTo(0, 0);
 }
@@ -601,6 +620,10 @@ $('cities').addEventListener('click', async (e) => {
   await save();
   if (cities[current].gps) locate(true);
   refresh();
+});
+$('beaches').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-beach]');
+  if (b) { tick(); toggleBeach(api, b.dataset.beach!); }
 });
 $('daily').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-day]');

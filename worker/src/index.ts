@@ -12,6 +12,7 @@ import { register, unregister, runAlerts, vapid } from './push';
 import { nowcastAndSun, airQuality, passes, mapData, scoresNear, addReport, listReports } from './features';
 import { WILAYAS } from './wilayas';
 import { publishApk } from './publish';
+import { beaches, marineDetail, bulletin, seaGrid, seaAlerts, BEACHES } from './marine';
 import type { Alert } from './blend';
 
 const OM = 'https://api.open-meteo.com/v1/forecast';
@@ -88,7 +89,7 @@ async function forecast(env: Env, lat: number, lon: number) {
     hourly: hours.slice(idx),
     daily: dailyFromHourly(hours).slice(0, 7),
     models: perModel(om, idx, weights),
-    alerts: [...computeAlerts(om, weights, idx), ...(air?.alerts ?? [])].sort((a, b) => a.start.localeCompare(b.start)),
+    alerts: [...computeAlerts(om, weights, idx), ...(air?.alerts ?? []), ...(await seaAlerts(lat, lon).catch(() => []))].sort((a, b) => a.start.localeCompare(b.start)),
     nowcast: extra?.nowcast ?? null,
     sun: extra?.sun ?? [],
     air: air?.now ?? null,
@@ -102,8 +103,8 @@ async function alertsAt(env: Env, lat: number, lon: number): Promise<Alert[]> {
   const [om, { weights }] = await Promise.all([fetchJson<OMResponse>(omUrl(la, lo, 4)), weightsFor(env, la, lo)]);
   const now = new Date(Date.now() + om.utc_offset_seconds * 1000).toISOString().slice(0, 13);
   const idx = Math.max(0, (om.hourly.time as string[]).findIndex((t) => t.slice(0, 13) === now));
-  const air = await airQuality(la, lo, now).catch(() => null);
-  return [...computeAlerts(om, weights, idx), ...(air?.alerts ?? [])].sort((a, b) => a.start.localeCompare(b.start));
+  const [air, sea] = await Promise.all([airQuality(la, lo, now).catch(() => null), seaAlerts(lat, lon).catch(() => [])]);
+  return [...computeAlerts(om, weights, idx), ...(air?.alerts ?? []), ...sea].sort((a, b) => a.start.localeCompare(b.start));
 }
 
 const RANK = { aucune: 0, jaune: 1, orange: 2, rouge: 3 } as const;
@@ -114,7 +115,13 @@ async function computeVigilance(env: Env) {
   const stmts: D1PreparedStatement[] = [];
   for (let i = 0; i < WILAYAS.length; i += 8) {
     const batch = WILAYAS.slice(i, i + 8);
-    const res = await Promise.all(batch.map(([, , , lat, lon]) => alertsAt(env, lat, lon).catch(() => null)));
+    const res = await Promise.all(batch.map(async ([code, , , lat, lon]) => {
+      const al = await alertsAt(env, lat, lon).catch(() => null);
+      if (!al) return null;
+      // wilayas côtières : mer forte d'après leur plage de référence
+      if (BEACHES.some((b) => b.wilaya === code) && !al.some((a) => a.type === ('mer' as any))) al.push(...(await seaAlerts(lat, lon, code).catch(() => [])));
+      return al;
+    }));
     batch.forEach(([code], k) => {
       const al = res[k];
       if (!al) return;
@@ -259,6 +266,17 @@ export default {
           wilayas: WILAYAS.map(([code, name, name_ar]) => { const r = byCode.get(code); return { code, name, name_ar, level: r?.level ?? 'aucune', alerts: r ? JSON.parse(r.alerts) : [] }; }),
         }, 200, 600);
       }
+      if (url.pathname === '/api/beaches') {
+        const la = url.searchParams.get('lat'), lo = url.searchParams.get('lon');
+        return json(await beaches(la ? Number(la) : undefined, lo ? Number(lo) : undefined), 200, 1800);
+      }
+      if (url.pathname === '/api/marine') {
+        const la = Number(url.searchParams.get('lat')), lo = Number(url.searchParams.get('lon'));
+        if (!Number.isFinite(la) || !Number.isFinite(lo)) return json({ error: 'lat/lon requis' }, 400, 0);
+        return json(await marineDetail(la, lo), 200, 1800);
+      }
+      if (url.pathname === '/api/bulletin') return json(await bulletin(), 200, 1800);
+      if (url.pathname === '/api/sea-map') return json(await seaGrid(), 200, 3600);
       if (url.pathname === '/api/passes') return json({ results: await passes() }, 200, 1800);
       if (url.pathname === '/api/reports') return json(await listReports(env), 200, 60);
       if (url.pathname === '/api/report' && req.method === 'POST') {

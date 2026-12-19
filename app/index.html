@@ -38,12 +38,19 @@
     <section class="card"><div id="vlist"></div></section>
   </main>
 
+  <!-- Onglet Mer -->
+  <main id="tab-sea" class="tab" hidden>
+    <section class="card"><h2 data-i18n="beaches">Plages</h2><div id="beaches"></div></section>
+    <section class="card"><h2 data-i18n="sea_bulletin">Bulletin côtier</h2><div id="bulletin"></div><p class="muted small" data-i18n="flag_note"></p></section>
+  </main>
+
   <!-- Onglet Carte -->
   <main id="tab-map" class="tab" hidden>
     <div class="maptools">
       <div class="seg" id="layers">
         <button data-layer="rain" class="on" data-i18n="layer_rain">Radar pluie</button>
         <button data-layer="temp" data-i18n="layer_temp">Températures</button>
+        <button data-layer="waves" data-i18n="layer_waves">Vagues</button>
         <button data-layer="radar" data-i18n="layer_radar">Radar</button>
         <button data-layer="reports" data-i18n="layer_reports">Signalements</button>
       </div>
@@ -76,6 +83,7 @@
   <nav class="tabs" id="tabs">
     <button data-tab="weather" class="on"><span>🌤️</span><span data-i18n="tab_weather">Météo</span></button>
     <button data-tab="vig"><span>⚠️</span><span data-i18n="tab_vig">Vigilance</span></button>
+    <button data-tab="sea"><span>🌊</span><span data-i18n="tab_sea">Mer</span></button>
     <button data-tab="map"><span>🗺️</span><span data-i18n="tab_map">Carte</span></button>
     <button data-tab="more"><span>☰</span><span data-i18n="tab_more">Plus</span></button>
   </nav>
