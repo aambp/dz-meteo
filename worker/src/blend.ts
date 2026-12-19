@@ -182,7 +182,7 @@ export function perModel(om: OMResponse, i: number, w: Weights) {
 
 // ---------- Alertes ----------
 
-export type AlertType = 'neige' | 'orage' | 'pluie' | 'vent' | 'canicule' | 'gel' | 'sable' | 'mer';
+export type AlertType = 'neige' | 'orage' | 'pluie' | 'vent' | 'canicule' | 'gel' | 'sable' | 'mer' | 'feu';
 export interface Alert {
   id: string; type: AlertType; level: 'jaune' | 'orange' | 'rouge';
   title: string; message: string; start: string; end: string; prob: number; value?: number;
@@ -194,18 +194,30 @@ const num = (om: OMResponse, v: string, m: Model, i: number) => {
   return x === null || x === undefined ? null : x;
 };
 
+/** Indice météo de feux de Fosberg (0-100) à partir de T (°C), HR (%) et vent (km/h). */
+export function fosberg(tC: number, rh: number, windKmh: number) {
+  const T = tC * 9 / 5 + 32, H = Math.max(0, Math.min(100, rh)), U = windKmh / 1.609;
+  const m = H < 10 ? 0.03229 + 0.281073 * H - 0.000578 * H * T : H < 50 ? 2.22749 + 0.160107 * H - 0.01478 * T : 21.0606 + 0.005565 * H * H - 0.00035 * H * T - 0.483199 * H;
+  const r = m / 30, eta = 1 - 2 * r + 1.5 * r * r - 0.5 * r * r * r;
+  return Math.max(0, Math.min(100, (eta * Math.sqrt(1 + U * U)) / 0.3002));
+}
+
 const RULES: { type: AlertType; min: number; test: (om: OMResponse, m: Model, i: number) => boolean | null }[] = [
   { type: 'neige', min: 0.35, test: (om, m, i) => { const c = num(om, 'weather_code', m, i), s = num(om, 'snowfall', m, i); return c === null && s === null ? null : SNOW_CODES.has(c ?? -1) || (s ?? 0) >= 0.2; } },
   { type: 'orage', min: 0.4, test: (om, m, i) => { const c = num(om, 'weather_code', m, i); return c === null ? null : c >= 95; } },
   { type: 'pluie', min: 0.4, test: (om, m, i) => { const p = num(om, 'precipitation', m, i); return p === null ? null : p >= 7; } },
   { type: 'vent', min: 0.4, test: (om, m, i) => { const g = num(om, 'wind_gusts_10m', m, i); return g === null ? null : g >= 70; } },
   { type: 'canicule', min: 0.5, test: (om, m, i) => { const t = num(om, 'temperature_2m', m, i); return t === null ? null : t >= 42; } },
+  { type: 'feu', min: 0.5, test: (om, m, i) => {
+    const t = num(om, 'temperature_2m', m, i), h = num(om, 'relative_humidity_2m', m, i), w = num(om, 'wind_speed_10m', m, i);
+    return t === null || h === null || w === null ? null : t >= 22 && fosberg(t, h, w) >= 50;
+  } },
   { type: 'gel', min: 0.5, test: (om, m, i) => { const t = num(om, 'temperature_2m', m, i); return t === null ? null : t <= -3; } },
 ];
 
 export const TITLE: Record<AlertType, string> = {
   neige: '❄️ Neige attendue', orage: '⛈️ Orages', pluie: '🌧️ Fortes pluies',
-  vent: '💨 Rafales violentes', canicule: '🔥 Fortes chaleurs', gel: '🧊 Gel', sable: '🌪️ Vent de sable', mer: '🌊 Mer forte',
+  vent: '💨 Rafales violentes', canicule: '🔥 Fortes chaleurs', gel: '🧊 Gel', sable: '🌪️ Vent de sable', mer: '🌊 Mer forte', feu: '🔥 Risque de feux de forêt',
 };
 
 export const fmt = (iso: string) => {
@@ -247,13 +259,13 @@ export function computeAlerts(om: OMResponse, w: Weights, from: number, hours = 
       r.type === 'vent' ? `rafales jusqu'à ${Math.round(gustMax)} km/h` :
       r.type === 'pluie' ? `jusqu'à ${Math.round(rainMax)} mm/h` :
       r.type === 'canicule' ? `jusqu'à ${Math.round(tExt ?? 0)}°C` :
-      r.type === 'gel' ? `jusqu'à ${Math.round(tExt ?? 0)}°C` : 'risque de grêle et coups de vent';
+      r.type === 'gel' ? `jusqu'à ${Math.round(tExt ?? 0)}°C` : r.type === 'feu' ? 'chaleur, air sec et vent : évitez tout feu' : 'risque de grêle et coups de vent';
     out.push({
       id: `${r.type}-${times[start].slice(0, 10)}`,
       type: r.type, level, title: TITLE[r.type],
       message: `À partir de ${fmt(times[start])} · ${detail} · ${Math.round(peak * 100)}% des modèles`,
       start: times[start], end: times[end], prob: Math.round(peak * 100),
-      value: r.type === 'neige' ? Math.max(1, Math.round(snowTotal)) : r.type === 'vent' ? Math.round(gustMax) : r.type === 'pluie' ? Math.round(rainMax) : r.type === 'orage' ? undefined : Math.round(tExt ?? 0),
+      value: r.type === 'neige' ? Math.max(1, Math.round(snowTotal)) : r.type === 'vent' ? Math.round(gustMax) : r.type === 'pluie' ? Math.round(rainMax) : r.type === 'orage' || r.type === 'feu' ? undefined : Math.round(tExt ?? 0),
     });
   }
   return out.sort((a, b) => a.start.localeCompare(b.start));

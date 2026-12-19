@@ -24,3 +24,7 @@ routes = [{ pattern = "meteo.amn-conseil.fr", custom_domain = true }]
 [[r2_buckets]]
 binding = "APK"
 bucket_name = "dz-meteo-apk"
+
+# Assistant météo (questions en langage naturel)
+[ai]
+binding = "AI"

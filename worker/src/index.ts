@@ -6,9 +6,11 @@ export interface Env {
   ASSETS?: Fetcher;
   FCM_SERVICE_ACCOUNT?: string;
   APK?: R2Bucket;
+  AI?: Ai;
 }
 
-import { register, unregister, runAlerts, vapid } from './push';
+import { register, unregister, runAlerts, vapid, runSummaries } from './push';
+import { agri, fireRisk, health, route, climate, ask, summaryText } from './extras';
 import { nowcastAndSun, airQuality, passes, mapData, scoresNear, addReport, listReports } from './features';
 import { WILAYAS } from './wilayas';
 import { publishApk } from './publish';
@@ -266,6 +268,28 @@ export default {
           wilayas: WILAYAS.map(([code, name, name_ar]) => { const r = byCode.get(code); return { code, name, name_ar, level: r?.level ?? 'aucune', alerts: r ? JSON.parse(r.alerts) : [] }; }),
         }, 200, 600);
       }
+      const ll = () => { const a = Number(url.searchParams.get('lat')), b = Number(url.searchParams.get('lon')); if (!Number.isFinite(a) || !Number.isFinite(b)) throw new Error('lat/lon requis'); return [a, b] as const; };
+      if (url.pathname === '/api/agri') { const [a, b] = ll(); return json(await agri(a, b), 200, 1800); }
+      if (url.pathname === '/api/fire') { const [a, b] = ll(); return json(await fireRisk(a, b), 200, 1800); }
+      if (url.pathname === '/api/health') { const [a, b] = ll(); return json(await health(a, b), 200, 1800); }
+      if (url.pathname === '/api/climate') { const [a, b] = ll(); return json(await climate(a, b), 200, 21600); }
+      if (url.pathname === '/api/route') {
+        const p = (k: string) => (url.searchParams.get(k) ?? '').split(',').map(Number) as [number, number];
+        const from = p('from'), to = p('to');
+        if (from.length !== 2 || to.length !== 2 || [...from, ...to].some((x) => !Number.isFinite(x))) return json({ error: 'from/to requis' }, 400, 0);
+        return json(await route(from, to), 200, 900);
+      }
+      if (url.pathname === '/api/ask' && req.method === 'POST') {
+        const b = await req.json<{ q: string; lat: number; lon: number; lang?: string; place?: string }>();
+        if (!b.q || b.q.length < 3) return json({ error: 'question vide' }, 400, 0);
+        // limite : 20 questions par heure et par adresse IP
+        const ip = req.headers.get('cf-connecting-ip') ?? 'x', hourKey = new Request(`${url.origin}/_rl/ask/${ip}/${Math.floor(Date.now() / 3600e3)}`);
+        const prev = await caches.default.match(hourKey); const n = prev ? Number(await prev.text()) : 0;
+        if (n >= 20) return json({ error: 'trop de questions, réessayez dans une heure' }, 429, 0);
+        ctx.waitUntil(caches.default.put(hourKey, new Response(String(n + 1), { headers: { 'Cache-Control': 'max-age=3600' } })));
+        const f = await forecast(env, b.lat, b.lon);
+        return json(await ask(env, b.q, b.lang ?? 'fr', f, b.place ?? ''), 200, 0);
+      }
       if (url.pathname === '/api/beaches') {
         const la = url.searchParams.get('lat'), lo = url.searchParams.get('lon');
         return json(await beaches(la ? Number(la) : undefined, lo ? Number(lo) : undefined), 200, 1800);
@@ -302,6 +326,7 @@ export default {
       await verify(env).catch((e) => console.error('verify', e));
       console.log('vigilance', await computeVigilance(env).catch((e) => String(e)));
       console.log('alertes', await runAlerts(env, (lat, lon) => alertsAt(env, lat, lon)));
+      console.log('résumés', await runSummaries(env, (lat, lon) => forecast(env, lat, lon), summaryText).catch((e) => String(e)));
     })());
   },
 };

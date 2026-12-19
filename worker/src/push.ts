@@ -49,6 +49,7 @@ interface RegisterIn {
   subscription?: { endpoint: string; keys: { p256dh: string; auth: string } }; // Web Push
   zones: ZoneIn[];
   lang?: string;
+  summary?: { hour: number; evening: boolean };
 }
 
 /** Enregistre ou met à jour un appareil et remplace ses zones. Renvoie son identifiant. */
@@ -62,9 +63,10 @@ export async function register(env: Env, body: RegisterIn) {
   const existing = await env.DB.prepare('SELECT id FROM device WHERE endpoint = ? OR id = ?').bind(endpoint, body.id ?? '').first<{ id: string }>();
   const id = existing?.id ?? crypto.randomUUID();
   const stmts = [
-    env.DB.prepare(`INSERT INTO device (id, kind, endpoint, p256dh, auth, created, last_seen, lang) VALUES (?,?,?,?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, last_seen = excluded.last_seen, lang = excluded.lang`)
-      .bind(id, body.kind, endpoint, body.subscription?.keys.p256dh ?? null, body.subscription?.keys.auth ?? null, now, now, LANGS.includes(body.lang ?? '') ? body.lang : 'fr'),
+    env.DB.prepare(`INSERT INTO device (id, kind, endpoint, p256dh, auth, created, last_seen, lang, summary_hour, evening) VALUES (?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, last_seen = excluded.last_seen, lang = excluded.lang, summary_hour = excluded.summary_hour, evening = excluded.evening`)
+      .bind(id, body.kind, endpoint, body.subscription?.keys.p256dh ?? null, body.subscription?.keys.auth ?? null, now, now, LANGS.includes(body.lang ?? '') ? body.lang : 'fr',
+        Number.isInteger(body.summary?.hour) && body.summary!.hour >= 0 && body.summary!.hour <= 23 ? body.summary!.hour : -1, body.summary?.evening ? 1 : 0),
     env.DB.prepare('DELETE FROM zone WHERE device_id = ?').bind(id),
     ...zones.map((z) => {
       const lat = round1km(z.lat), lon = round1km(z.lon);
@@ -124,4 +126,37 @@ export async function runAlerts(env: Env, alertsFor: AlertsFor) {
   }
   await env.DB.prepare('DELETE FROM sent WHERE sent_at < ?').bind(Math.floor(Date.now() / 1000) - 7 * 86400).run();
   return { cells: cells.length, sent, dead };
+}
+
+/** Envoi d'une notification à un appareil (FCM ou Web Push). Renvoie le code HTTP. */
+export async function sendTo(env: Env, t: { kind: string; endpoint: string; p256dh: string | null; auth: string | null }, title: string, body: string, tag: string) {
+  if (t.kind === 'fcm') {
+    if (!env.FCM_SERVICE_ACCOUNT) return 0;
+    return sendFcm(env.FCM_SERVICE_ACCOUNT, t.endpoint, title, body, { type: 'resume' }, { urgency: 'normal', ttl: 3 * 3600, tag });
+  }
+  if (!t.p256dh || !t.auth) return 0;
+  return sendPush({ endpoint: t.endpoint, p256dh: t.p256dh, auth: t.auth }, JSON.stringify({ title, body, tag }), await vapid(env), { ttl: 3 * 3600, urgency: 'normal', topic: tag.slice(0, 32) });
+}
+
+/** Résumé du matin (heure choisie) et de la veille au soir (20 h) pour la première zone de chaque appareil. */
+export async function runSummaries(env: Env, forFirstZone: (lat: number, lon: number) => Promise<any>, text: (lang: string, place: string, f: any, evening: boolean) => { title: string; body: string } | null) {
+  const hour = new Date(Date.now() + 3600e3).getUTCHours();
+  const { results } = await env.DB.prepare(
+    `SELECT d.id, d.kind, d.endpoint, d.p256dh, d.auth, d.lang, d.summary_hour, d.evening,
+       (SELECT name FROM zone z WHERE z.device_id = d.id ORDER BY (z.slot = 'gps') DESC, z.slot LIMIT 1) AS name,
+       (SELECT lat FROM zone z WHERE z.device_id = d.id ORDER BY (z.slot = 'gps') DESC, z.slot LIMIT 1) AS lat,
+       (SELECT lon FROM zone z WHERE z.device_id = d.id ORDER BY (z.slot = 'gps') DESC, z.slot LIMIT 1) AS lon
+     FROM device d WHERE d.summary_hour = ? OR (d.evening = 1 AND ? = 20)`).bind(hour, hour).all<any>();
+  let sent = 0;
+  for (const d of results) {
+    if (d.lat === null) continue;
+    const evening = hour === 20 && d.evening === 1 && d.summary_hour !== 20;
+    const f = await forFirstZone(d.lat, d.lon).catch(() => null);
+    const m = f && text(d.lang, d.name, f, evening);
+    if (!m) continue;
+    const st = await sendTo(env, d, m.title, m.body, `resume-${evening ? 'soir' : 'matin'}`).catch(() => 0);
+    if (st === 200 || st === 201) sent++;
+    else if (st === 404 || st === 410) await unregister(env, d.id);
+  }
+  return { hour, sent };
 }
