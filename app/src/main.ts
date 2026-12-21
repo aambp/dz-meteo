@@ -152,11 +152,52 @@ async function locate(select: boolean): Promise<City | null> {
 }
 
 // ---------- Onglet Météo ----------
+// Barre des villes : reconstruite seulement si la liste change, sinon simple bascule (pas de clignotement)
+let citiesSig = '';
 function renderCities() {
-  $('cities').innerHTML = cities.map((c, i) =>
-    `<button class="chip ${i === current ? 'on' : ''}" data-i="${i}">${c.gps ? '📍 ' : ''}${esc(c.name)}${i === current && !c.gps ? ` <span class="x" data-del="${i}">×</span>` : ''}</button>`).join('');
+  const bar = $('cities');
+  const sig = cities.map((c) => `${c.gps ? '@' : ''}${c.name}`).join('|');
+  if (sig !== citiesSig) {
+    citiesSig = sig;
+    bar.innerHTML = cities.map((c, i) =>
+      `<button class="chip${c.gps ? ' gps' : ''}" data-i="${i}">${c.gps ? '<i class="pin">📍</i>' : ''}<span>${esc(c.name)}</span>${c.gps ? '' : `<span class="x" data-del="${i}" aria-label="×">×</span>`}</button>`).join('');
+  }
+  bar.querySelectorAll<HTMLElement>('.chip').forEach((b) => b.classList.toggle('on', +b.dataset.i! === current));
+  centerChip();
   $('btn-notif').textContent = notifOn ? '🔔' : '🔕';
   renderZones();
+}
+function centerChip(smooth = true) {
+  const bar = $('cities'), b = bar.querySelector<HTMLElement>('.chip.on');
+  if (!b) return;
+  const left = b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2;
+  bar.scrollTo({ left: Math.max(0, left), behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+}
+// Changement de ville : bascule immédiate, fondu court, prévision en cache affichée tout de suite
+function selectCity(i: number, dir = 0) {
+  if (i === current || !cities[i]) return;
+  tick();
+  current = i;
+  const card = $('now');
+  card.classList.remove('slide-l', 'slide-r', 'swap'); void card.offsetWidth;
+  card.classList.add(dir > 0 ? 'slide-l' : dir < 0 ? 'slide-r' : 'swap');
+  renderCities();
+  refresh();
+  save();
+  if (cities[current].gps) locate(true);
+}
+// Préchargement discret des autres villes pour un changement instantané
+let prefetched = false;
+function prefetchCities() {
+  if (prefetched) return; prefetched = true;
+  const run = async () => {
+    for (const c of cities) {
+      if (c === cities[current]) continue;
+      try { const f = await api<Forecast>(`/api/forecast?lat=${c.lat}&lon=${c.lon}`); await set(`fc:${c.lat.toFixed(2)},${c.lon.toFixed(2)}`, JSON.stringify(f)); } catch { /* hors ligne */ }
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  };
+  ('requestIdleCallback' in window ? (window as any).requestIdleCallback : (f: () => void) => setTimeout(f, 3000))(() => run());
 }
 
 function hourCell(h: Hour) {
@@ -617,6 +658,7 @@ async function refresh() {
   try {
     const f = await api<Forecast>(`/api/forecast?lat=${c.lat}&lon=${c.lon}`);
     if (cities[current] === c) render(c, f);
+    prefetchCities();
     if (toolsKey !== key) { toolsKey = key; toolsCityChanged(); }
     set(key, JSON.stringify(f));
   } catch (e) {
@@ -630,14 +672,19 @@ async function refresh() {
 // ---------- Interactions ----------
 $('cities').addEventListener('click', async (e) => {
   const el = e.target as HTMLElement;
-  if (el.dataset.del) { cities.splice(+el.dataset.del, 1); current = 0; await save(); refresh(); return; }
+  if (el.dataset.del) {
+    const i = +el.dataset.del;
+    if (i !== current) { selectCity(i); return; } // le × ne supprime que la ville affichée
+    tick();
+    const chip = el.closest<HTMLElement>('.chip')!;
+    chip.classList.add('bye');
+    setTimeout(async () => { cities.splice(i, 1); current = 0; await save(); refresh(); }, 180);
+    return;
+  }
   const b = el.closest<HTMLElement>('[data-i]');
   if (!b) return;
-  tick();
-  current = +b.dataset.i!;
-  await save();
-  if (cities[current].gps) locate(true);
-  refresh();
+  const i = +b.dataset.i!;
+  selectCity(i, Math.sign(i - current));
 });
 $('beaches').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-beach]');
@@ -742,13 +789,7 @@ $('now').addEventListener('click', async (e) => {
 });
 onSwipe($('now'), async (d) => {
   if (cities.length < 2) return;
-  tick();
-  current = (current + d + cities.length) % cities.length;
-  const card = $('now');
-  card.classList.remove('slide-l', 'slide-r'); void card.offsetWidth;
-  card.classList.add(d > 0 ? 'slide-l' : 'slide-r');
-  await save(); refresh();
-  document.querySelector('.chip.on')?.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' });
+  selectCity((current + d + cities.length) % cities.length, d);
 });
 pullToRefresh(async () => {
   await refresh();
