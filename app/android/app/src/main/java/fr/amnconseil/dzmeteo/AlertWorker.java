@@ -49,19 +49,75 @@ public class AlertWorker extends Worker {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("dz-meteo-alertes", ExistingPeriodicWorkPolicy.KEEP, req);
     }
 
+    static final String CHANNEL_ONGOING = "vigilance_en_cours";
+    static final int ONGOING_ID = 4242;
+
     static void createChannel(Context ctx) {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Alertes météo", NotificationManager.IMPORTANCE_HIGH);
             ch.setDescription("Neige, orages, fortes pluies, vent, canicule, gel à votre position");
             ctx.getSystemService(NotificationManager.class).createNotificationChannel(ch);
+            NotificationChannel on = new NotificationChannel(CHANNEL_ONGOING, "Vigilance en cours (écran verrouillé)", NotificationManager.IMPORTANCE_LOW);
+            on.setDescription("Rappel discret et permanent tant qu'une vigilance orange ou rouge est active");
+            on.setShowBadge(false);
+            on.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+            ctx.getSystemService(NotificationManager.class).createNotificationChannel(on);
         }
+    }
+
+    /** Déclenche tout de suite un rafraîchissement (widgets + vigilance en cours). */
+    public static void runNow(Context ctx) {
+        WorkManager.getInstance(ctx).enqueue(new androidx.work.OneTimeWorkRequest.Builder(AlertWorker.class)
+                .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build());
+    }
+
+    /** Notification silencieuse et permanente pendant une vigilance orange/rouge sur la ville de l'appli. */
+    static void updateOngoing(Context ctx) {
+        NotificationManagerCompat nm = NotificationManagerCompat.from(ctx);
+        String on = WidgetData.app(ctx).getString("notif_on", "1");
+        String pref = WidgetData.app(ctx).getString("lock_alert", "1");
+        JSONObject city = WidgetData.cityFor(ctx, 0);
+        if ("0".equals(on) || "0".equals(pref) || city == null) { nm.cancel(ONGOING_ID); return; }
+        JSONObject w = WidgetData.fetch(ctx, city);
+        JSONArray alerts = w == null ? null : w.optJSONArray("alerts");
+        JSONObject top = null;
+        if (alerts != null) for (int i = 0; i < alerts.length(); i++) {
+            JSONObject a = alerts.optJSONObject(i);
+            String l = a.optString("level");
+            if (("orange".equals(l) || "rouge".equals(l)) && (top == null || "rouge".equals(l))) top = a;
+        }
+        if (top == null) { nm.cancel(ONGOING_ID); return; }
+        createChannel(ctx);
+        Intent open = new Intent(ctx, MainActivity.class);
+        open.setAction(Intent.ACTION_VIEW);
+        open.setData(android.net.Uri.parse(WidgetData.placeLink(city)));
+        PendingIntent pi = PendingIntent.getActivity(ctx, ONGOING_ID, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        String start = top.optString("start", ""), end = top.optString("end", "");
+        String when = (start.length() >= 13 ? start.substring(8, 10) + "/" + start.substring(5, 7) + " " + start.substring(11, 13) + "h" : "")
+                + (end.length() >= 13 ? " → " + end.substring(8, 10) + "/" + end.substring(5, 7) + " " + end.substring(11, 13) + "h" : "");
+        int n = alerts.length();
+        String text = when + " · vigilance " + top.optString("level") + (n > 1 ? " · +" + (n - 1) + " autre(s)" : "");
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CHANNEL_ONGOING)
+                .setSmallIcon(R.drawable.ic_stat_meteo)
+                .setColor("rouge".equals(top.optString("level")) ? 0xFFE53935 : 0xFFFB8C00)
+                .setContentTitle(top.optString("title") + " · " + city.optString("name"))
+                .setContentText(text)
+                .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setContentIntent(pi);
+        try { nm.notify(ONGOING_ID, b.build()); } catch (SecurityException ignored) { }
     }
 
     @NonNull
     @Override
     public Result doWork() {
         // Les alertes sont désormais poussées par le serveur (FCM) ; ce travail périodique ne rafraîchit plus que le widget.
-        DzMeteoWidget.requestUpdate(getApplicationContext());
+        Context ctx = getApplicationContext();
+        DzMeteoWidget.requestUpdate(ctx);
+        DzRainWidget.requestUpdate(ctx);
+        try { updateOngoing(ctx); } catch (Exception ignored) { }
         return Result.success();
     }
 

@@ -22,6 +22,8 @@ public class WidgetBridgePlugin extends Plugin {
     @PluginMethod
     public void refresh(PluginCall call) {
         DzMeteoWidget.requestUpdate(getContext());
+        DzRainWidget.requestUpdate(getContext());
+        AlertWorker.runNow(getContext());
         call.resolve();
     }
 

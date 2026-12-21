@@ -62,3 +62,14 @@ CREATE INDEX IF NOT EXISTS report_ts ON report (ts);
 CREATE INDEX IF NOT EXISTS report_device ON report (device, ts);
 ALTER TABLE device ADD COLUMN summary_hour INTEGER NOT NULL DEFAULT -1;
 ALTER TABLE device ADD COLUMN evening INTEGER NOT NULL DEFAULT 0;
+
+-- État des alertes envoyées par appareil (rappels et fins d'alerte)
+CREATE TABLE IF NOT EXISTS alert_state (
+  device_id TEXT NOT NULL, alert_id TEXT NOT NULL, type TEXT, level TEXT, place TEXT,
+  start_at TEXT, end_at TEXT, seen INTEGER, PRIMARY KEY (device_id, alert_id)
+);
+-- Abonnements aux alertes techniques (tableau de bord admin)
+CREATE TABLE IF NOT EXISTS admin_watch (endpoint TEXT PRIMARY KEY, p256dh TEXT, auth TEXT, email TEXT, created INTEGER);
+-- État des cols signalé par les usagers
+CREATE TABLE IF NOT EXISTS pass_report (id INTEGER PRIMARY KEY AUTOINCREMENT, pass TEXT NOT NULL, state TEXT NOT NULL, device TEXT NOT NULL, ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS pass_report_ts ON pass_report (ts);

@@ -11,10 +11,11 @@ export interface Env {
 
 import { register, unregister, runAlerts, vapid, runSummaries } from './push';
 import { agri, fireRisk, health, route, climate, ask, summaryText } from './extras';
-import { nowcastAndSun, airQuality, passes, mapData, scoresNear, addReport, listReports } from './features';
+import { nowcastAndSun, airQuality, passes, reportPass, mapData, scoresNear, addReport, listReports } from './features';
 import { WILAYAS } from './wilayas';
 import { publishApk } from './publish';
 import { ping, stats, checkAdmin, logCron } from './admin';
+import { healthCheck, notifyAdmins, currentHealth, watch, type Problem } from './monitor';
 import { beaches, marineDetail, bulletin, seaGrid, seaAlerts, BEACHES } from './marine';
 import type { Alert } from './blend';
 
@@ -214,6 +215,8 @@ export default {
             hours: f.hourly.slice(1, 6).map((h) => ({ h: h.time.slice(11, 13), t: Math.round(h.temp ?? 0), c: h.code, p: h.prob })),
             days: f.daily.slice(0, 5).map((x) => ({ d: x.date, lo: x.tmin, hi: x.tmax, c: x.code, p: x.prob })),
             alerts: f.alerts, updated: f.generated,
+            rain: f.nowcast ? { raining: f.nowcast.raining, start: f.nowcast.start, end: f.nowcast.end, max: f.nowcast.max, steps: f.nowcast.steps.slice(0, 12).map((x: { time: string; mm: number }) => ({ t: x.time.slice(11, 16), mm: x.mm })) } : null,
+            sun: f.sun?.[0] ? { rise: f.sun[0].sunrise?.slice(11, 16), set: f.sun[0].sunset?.slice(11, 16) } : null,
           });
         }
         return json(f);
@@ -244,6 +247,13 @@ export default {
       if (url.pathname === '/api/push/register' && req.method === 'POST') return json(await register(env, await req.json()), 200, 0);
       if (url.pathname.startsWith('/api/push/') && req.method === 'DELETE') { await unregister(env, url.pathname.split('/').pop()!); return json({ ok: true }, 200, 0); }
       if (url.pathname === '/api/ping' && req.method === 'POST') return json(await ping(env, req), 200, 0);
+      if (url.pathname.startsWith('/admin/api/')) {
+        let email: string;
+        try { email = await checkAdmin(req); } catch (e) { return json({ error: (e as Error).message }, 403, 0); }
+        if (url.pathname === '/admin/api/health') return json(await currentHealth(env), 200, 0);
+        if (url.pathname === '/admin/api/watch' && req.method === 'POST') return json(await watch(env, email, await req.json()), 200, 0);
+        if (url.pathname === '/admin/api/watch' && req.method === 'DELETE') { const b = await req.json<{ endpoint: string }>(); await env.DB.prepare('DELETE FROM admin_watch WHERE endpoint = ?').bind(b.endpoint).run(); return json({ ok: true }, 200, 0); }
+      }
       if (url.pathname === '/admin/api/stats') {
         try { const email = await checkAdmin(req); return json({ email, ...(await stats(env)) }, 200, 0); }
         catch (e) { return json({ error: (e as Error).message }, 403, 0); }
@@ -307,7 +317,10 @@ export default {
       }
       if (url.pathname === '/api/bulletin') return json(await bulletin(), 200, 1800);
       if (url.pathname === '/api/sea-map') return json(await seaGrid(), 200, 3600);
-      if (url.pathname === '/api/passes') return json({ results: await passes() }, 200, 1800);
+      if (url.pathname === '/api/passes' && req.method === 'POST') {
+        try { return json(await reportPass(env, await req.json()), 200, 0); } catch (e) { return json({ error: (e as Error).message }, 400, 0); }
+      }
+      if (url.pathname === '/api/passes') return json({ results: await passes(env) }, 200, 60);
       if (url.pathname === '/api/reports') return json(await listReports(env), 200, 60);
       if (url.pathname === '/api/report' && req.method === 'POST') {
         try { return json(await addReport(env, await req.json()), 200, 0); }
@@ -329,15 +342,17 @@ export default {
 
   async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil((async () => {
+      const errors: Problem[] = [];
       const step = async (name: string, fn: () => Promise<unknown>) => {
         const t0 = Date.now();
-        const r = await fn().catch((e) => ({ error: String(e) }));
+        const r = await fn().catch((e) => { errors.push({ key: `step-${name}`, text: `Tâche « ${name} » en erreur : ${String(e).slice(0, 80)}` }); return { error: String(e) }; });
         await logCron(env, name, Date.now() - t0, r);
       };
       await step('verification', () => verify(env));
       await step('vigilance', () => computeVigilance(env));
       await step('alertes', () => runAlerts(env, (lat, lon) => alertsAt(env, lat, lon)));
       await step('resumes', () => runSummaries(env, (lat, lon) => forecast(env, lat, lon), summaryText));
+      await step('surveillance', async () => { const p = await healthCheck(env, errors); return { problems: p.map((x) => x.key), ...(await notifyAdmins(env, p)) }; });
       await env.DB.prepare('DELETE FROM cron_log WHERE ts < ?').bind(Math.floor(Date.now() / 1000) - 7 * 86400).run();
       await env.DB.prepare('DELETE FROM notif_log WHERE ts < ?').bind(Math.floor(Date.now() / 1000) - 90 * 86400).run();
       await env.DB.prepare('DELETE FROM active_day WHERE day < ?').bind(new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)).run();

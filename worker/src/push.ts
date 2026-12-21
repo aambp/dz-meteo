@@ -11,23 +11,40 @@ export const MAX_ZONES = 5;
 const LANGS = ['fr', 'ar', 'kab'];
 
 // Textes des notifications (le tamazight est à faire relire par un locuteur)
-const T: Record<string, { title: Record<string, string>; level: Record<string, string>; from: string; lvl: string }> = {
-  ar: {
-    title: { neige: '❄️ ثلوج متوقعة', orage: '⛈️ عواصف رعدية', pluie: '🌧️ أمطار غزيرة', vent: '💨 رياح قوية', canicule: '🔥 حرارة شديدة', gel: '🧊 صقيع', sable: '🌪️ رياح رملية', mer: '🌊 بحر هائج' },
-    level: { jaune: 'أصفر', orange: 'برتقالي', rouge: 'أحمر' }, from: 'ابتداءً من', lvl: 'مستوى اليقظة',
-  },
-  kab: {
-    title: { neige: '❄️ Adfel', orage: '⛈️ Ajajiḥ', pluie: '🌧️ Ageffur aṭas', vent: '💨 Aḍu iǧehden', canicule: '🔥 Ẓẓɣel', gel: '🧊 Agris', sable: '🌪️ Aḍu n yijdi', mer: '🌊 Lebḥer yerfa' },
-    level: { jaune: 'awraɣ', orange: 'aćinawi', rouge: 'azeggaɣ' }, from: 'Seg', lvl: 'aswir',
-  },
+const TITLES: Record<string, Record<string, string>> = {
+  fr: { neige: '❄️ Neige', orage: '⛈️ Orages', pluie: '🌧️ Fortes pluies', vent: '💨 Rafales violentes', canicule: '🔥 Canicule', gel: '🧊 Gel', sable: '🌪️ Vent de sable', mer: '🌊 Mer forte', feu: '🔥 Risque de feu' },
+  ar: { neige: '❄️ ثلوج متوقعة', orage: '⛈️ عواصف رعدية', pluie: '🌧️ أمطار غزيرة', vent: '💨 رياح قوية', canicule: '🔥 حرارة شديدة', gel: '🧊 صقيع', sable: '🌪️ رياح رملية', mer: '🌊 بحر هائج', feu: '🔥 خطر الحرائق' },
+  kab: { neige: '❄️ Adfel', orage: '⛈️ Ajajiḥ', pluie: '🌧️ Ageffur aṭas', vent: '💨 Aḍu iǧehden', canicule: '🔥 Ẓẓɣel', gel: '🧊 Agris', sable: '🌪️ Aḍu n yijdi', mer: '🌊 Lebḥer yerfa', feu: '🔥 Ugur n tmes' },
 };
-function texts(a: Alert, lang: string, place: string) {
-  const t = T[lang];
-  if (!t) return { title: `${a.title} · ${place}`, body: `${a.message} (vigilance ${a.level})` };
-  const d = new Date(a.start + ':00Z');
-  const when = `${d.getUTCDate()}/${d.getUTCMonth() + 1} ${a.start.slice(11, 13)}h`;
-  return { title: `${t.title[a.type] ?? a.title} · ${place}`, body: `${t.from} ${when} · ${t.lvl} ${t.level[a.level] ?? a.level}${a.value !== undefined ? ` · ${a.value}` : ''}` };
+const W: Record<string, { level: Record<string, string>; from: string; to: string; lvl: string; soon: string; end: string; endBody: string }> = {
+  fr: { level: { jaune: 'jaune', orange: 'orange', rouge: 'rouge' }, from: 'À partir de', to: 'jusqu’à', lvl: 'vigilance', soon: 'Dans moins de 2 h', end: 'Fin d’alerte', endBody: 'Le phénomène est terminé ou n’est plus prévu.' },
+  ar: { level: { jaune: 'أصفر', orange: 'برتقالي', rouge: 'أحمر' }, from: 'ابتداءً من', to: 'إلى', lvl: 'مستوى اليقظة', soon: 'خلال أقل من ساعتين', end: 'انتهاء التنبيه', endBody: 'انتهت الظاهرة أو لم تعد متوقعة.' },
+  kab: { level: { jaune: 'awraɣ', orange: 'aćinawi', rouge: 'azeggaɣ' }, from: 'Seg', to: 'ar', lvl: 'aswir', soon: 'Deg wasmel n 2 n yisragen', end: 'Taggara n walɣu', endBody: 'Yekfa neɣ ur yettwaṛǧu ara.' },
+};
+const day = (iso: string) => { const d = new Date(iso + ':00Z'); return `${d.getUTCDate()}/${d.getUTCMonth() + 1} ${iso.slice(11, 13)}h`; };
+type Phase = 'annonce' | 'imminent' | 'fin';
+function texts(a: { type: string; level: string; start: string; end: string; value?: number }, lang: string, place: string, phase: Phase) {
+  const w = W[lang] ?? W.fr, t = TITLES[lang] ?? TITLES.fr;
+  const name = t[a.type] ?? a.type;
+  if (phase === 'fin') return { title: `✅ ${w.end} · ${place}`, body: `${name.replace(/^\S+\s/, '')} · ${w.endBody}` };
+  const lvl = `${w.lvl} ${w.level[a.level] ?? a.level}`, val = a.value !== undefined && a.value !== null ? ` · ${a.value}` : '';
+  if (phase === 'imminent') return { title: `⏰ ${name} · ${place}`, body: `${w.soon} (${a.start.slice(11, 13)}h → ${day(a.end)}) · ${lvl}${val}` };
+  return { title: `${name} · ${place}`, body: `${w.from} ${day(a.start)} ${w.to} ${day(a.end)} · ${lvl}${val}` };
 }
+
+type Target = { device_id: string; kind: string; endpoint: string; p256dh: string | null; auth: string | null; lang: string };
+async function deliver(env: Env, keys: VapidKeys, t: Target, title: string, body: string, tag: string, urgent: boolean) {
+  try {
+    if (t.kind === 'fcm') {
+      if (!env.FCM_SERVICE_ACCOUNT) return 0;
+      return await sendFcm(env.FCM_SERVICE_ACCOUNT, t.endpoint, title, body, { type: 'alerte' }, { urgency: urgent ? 'high' : 'normal', ttl: 6 * 3600, tag });
+    }
+    if (t.p256dh && t.auth) return await sendPush({ endpoint: t.endpoint, p256dh: t.p256dh, auth: t.auth },
+      JSON.stringify({ title: `DZ Météo · ${title}`, body, tag }), keys, { ttl: 6 * 3600, urgency: urgent ? 'high' : 'normal', topic: tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) });
+  } catch { /* réseau */ }
+  return 0;
+}
+
 const round1km = (v: number) => Math.round(v * 100) / 100;
 
 /** Clés VAPID créées au premier besoin et gardées dans D1 (pas de secret à copier à la main). */
@@ -90,44 +107,76 @@ export async function unregister(env: Env, id: string) {
 type AlertsFor = (lat: number, lon: number) => Promise<Alert[]>;
 
 /** Cron : calcule les alertes par cellule et notifie chaque appareil une seule fois par alerte et niveau. */
+/**
+ * Alertes par appareil, en 3 temps : annonce (et aggravation de niveau), rappel moins de 2 h avant le début, fin d'alerte.
+ * Une seule notification par appareil et par phénomène, même si plusieurs de ses zones sont concernées.
+ */
 export async function runAlerts(env: Env, alertsFor: AlertsFor) {
   const { results: cells } = await env.DB.prepare(
     'SELECT gh5, AVG(lat) AS lat, AVG(lon) AS lon FROM zone GROUP BY gh5 LIMIT 400').all<{ gh5: string; lat: number; lon: number }>();
   const keys = await vapid(env);
-  let sent = 0, dead = 0;
+  const run = Math.floor(Date.now() / 1000);
+  const nowLocal = new Date(Date.now() + 3600e3).toISOString().slice(0, 16); // heure d'Algérie, même format que les alertes
+  // 1) regrouper par appareil : phénomène -> niveau max, période la plus large, zones concernées
+  const per = new Map<string, { t: Target; alerts: Map<string, Alert & { places: string[] }> }>();
   for (const c of cells) {
     const alerts = await alertsFor(c.lat, c.lon).catch(() => [] as Alert[]);
     if (!alerts.length) continue;
     const { results: targets } = await env.DB.prepare(
       `SELECT z.device_id, z.name, d.kind, d.endpoint, d.p256dh, d.auth, d.lang
-       FROM zone z JOIN device d ON d.id = z.device_id WHERE z.gh5 = ?`).bind(c.gh5)
-      .all<{ device_id: string; name: string; kind: string; endpoint: string; p256dh: string | null; auth: string | null; lang: string }>();
-    for (const a of alerts) {
-      const key = `${c.gh5}:${a.id}:${a.level}`;
-      for (const t of targets) {
-        const done = await env.DB.prepare('INSERT OR IGNORE INTO sent (device_id, alert_key, sent_at) VALUES (?,?,?)')
-          .bind(t.device_id, key, Math.floor(Date.now() / 1000)).run();
-        if (!done.meta.changes) continue; // déjà prévenu (autre zone de la même cellule ou passage précédent)
-        const { title, body } = texts(a, t.lang, t.name);
-        let status = 0;
-        try {
-          if (t.kind === 'fcm') {
-            if (!env.FCM_SERVICE_ACCOUNT) continue;
-            status = await sendFcm(env.FCM_SERVICE_ACCOUNT, t.endpoint, title, body, { type: a.type, level: a.level }, { urgency: a.level === 'jaune' ? 'normal' : 'high', ttl: 6 * 3600, tag: key });
-          } else if (t.p256dh && t.auth) {
-            status = await sendPush({ endpoint: t.endpoint, p256dh: t.p256dh, auth: t.auth },
-              JSON.stringify({ title: `DZ Météo · ${title}`, body, tag: key }), keys, { ttl: 6 * 3600, urgency: 'high', topic: a.id });
-          }
-        } catch { status = 0; }
-        await logNotif(env, 'alerte', a.type, a.level, status, t.device_id);
-        if (status === 201 || status === 200) sent++;
-        else if (status === 404 || status === 410) { dead++; await unregister(env, t.device_id); }
-        else await env.DB.prepare('DELETE FROM sent WHERE device_id = ? AND alert_key = ?').bind(t.device_id, key).run(); // réessai au prochain passage
+       FROM zone z JOIN device d ON d.id = z.device_id WHERE z.gh5 = ?`).bind(c.gh5).all<Target & { name: string }>();
+    for (const t of targets) {
+      const e = per.get(t.device_id) ?? { t, alerts: new Map() };
+      per.set(t.device_id, e);
+      for (const a of alerts) {
+        const k = `${a.type}-${a.start.slice(0, 10)}`;
+        const cur = e.alerts.get(k);
+        const rank = (l: string) => ['jaune', 'orange', 'rouge'].indexOf(l);
+        if (!cur) e.alerts.set(k, { ...a, id: k, places: [t.name] });
+        else {
+          if (!cur.places.includes(t.name)) cur.places.push(t.name);
+          if (rank(a.level) > rank(cur.level)) { cur.level = a.level; cur.value = a.value; }
+          if (a.start < cur.start) cur.start = a.start;
+          if (a.end > cur.end) cur.end = a.end;
+        }
       }
     }
   }
-  await env.DB.prepare('DELETE FROM sent WHERE sent_at < ?').bind(Math.floor(Date.now() / 1000) - 7 * 86400).run();
-  return { cells: cells.length, sent, dead };
+  let sent = 0, dead = 0;
+  const send = async (t: Target, key: string, phase: Phase, a: { type: string; level: string; start: string; end: string; value?: number }, place: string) => {
+    const ins = await env.DB.prepare('INSERT OR IGNORE INTO sent (device_id, alert_key, sent_at) VALUES (?,?,?)').bind(t.device_id, key, run).run();
+    if (!ins.meta.changes) return; // déjà envoyé
+    const { title, body } = texts(a, t.lang, place, phase);
+    const status = await deliver(env, keys, t, title, body, a.type + '-' + a.start.slice(0, 10), phase !== 'fin' && a.level !== 'jaune');
+    await logNotif(env, phase === 'annonce' ? 'alerte' : phase, a.type, a.level, status, t.device_id);
+    if (status === 200 || status === 201) sent++;
+    else if (status === 404 || status === 410) { dead++; await unregister(env, t.device_id); }
+    else await env.DB.prepare('DELETE FROM sent WHERE device_id = ? AND alert_key = ?').bind(t.device_id, key).run(); // réessai au prochain passage
+  };
+  // 2) annonces et rappels
+  for (const { t, alerts } of per.values()) {
+    for (const a of alerts.values()) {
+      const place = a.places.slice(0, 3).join(', ');
+      await env.DB.prepare(`INSERT INTO alert_state (device_id, alert_id, type, level, place, start_at, end_at, seen) VALUES (?,?,?,?,?,?,?,?)
+        ON CONFLICT(device_id, alert_id) DO UPDATE SET level = excluded.level, place = excluded.place, start_at = excluded.start_at, end_at = excluded.end_at, seen = excluded.seen`)
+        .bind(t.device_id, a.id, a.type, a.level, place, a.start, a.end, run).run();
+      if (a.end <= nowLocal) continue;
+      await send(t, `${a.id}:${a.level}`, 'annonce', a, place);
+      const mins = (Date.parse(a.start + ':00Z') - Date.parse(nowLocal + ':00Z')) / 60e3;
+      if (mins > 0 && mins <= 150) await send(t, `${a.id}:imminent`, 'imminent', a, place);
+    }
+  }
+  // 3) fins d'alerte : annoncées, plus prévues (ou terminées), jamais en jaune seul
+  const { results: gone } = await env.DB.prepare(
+    `SELECT s.*, d.kind, d.endpoint, d.p256dh, d.auth, d.lang FROM alert_state s JOIN device d ON d.id = s.device_id
+     WHERE s.seen < ? OR s.end_at <= ?`).bind(run, nowLocal).all<any>();
+  for (const g of gone) {
+    if (g.level !== 'jaune' && g.start_at <= nowLocal) // seulement si le phénomène avait commencé
+      await send(g, `${g.alert_id}:fin`, 'fin', { type: g.type, level: g.level, start: g.start_at, end: g.end_at }, g.place);
+    await env.DB.prepare('DELETE FROM alert_state WHERE device_id = ? AND alert_id = ?').bind(g.device_id, g.alert_id).run();
+  }
+  await env.DB.prepare('DELETE FROM sent WHERE sent_at < ?').bind(run - 7 * 86400).run();
+  return { cells: cells.length, devices: per.size, sent, dead, ended: gone.length };
 }
 
 /** Envoi d'une notification à un appareil (FCM ou Web Push). Renvoie le code HTTP. */

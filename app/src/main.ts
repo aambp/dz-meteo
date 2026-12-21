@@ -151,6 +151,26 @@ async function locate(select: boolean): Promise<City | null> {
   } catch { return null; }
 }
 
+// ---------- Hors ligne ----------
+// Prévision en cache recalée sur l'heure actuelle (heure d'Algérie, comme les données) et note d'ancienneté
+let staleNote = '';
+const dzNow = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Algiers', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).format(new Date()).replace(' ', 'T');
+function freshen(f: Forecast): Forecast {
+  const h = dzNow().slice(0, 13), day = h.slice(0, 10);
+  const hourly = f.hourly.filter((x) => x.time.slice(0, 13) >= h);
+  if (!hourly.length) return f;
+  const moved = f.current.time.slice(0, 13) < h;
+  return { ...f, hourly, current: moved ? { ...f.current, ...hourly[0] } : f.current, daily: f.daily.filter((d) => d.date >= day), nowcast: moved ? null : f.nowcast };
+}
+function ageText(iso: string) {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60e3);
+  const hm = new Date(iso).toLocaleTimeString(getLang() === 'ar' ? 'ar-DZ' : 'fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const d = new Date(iso).toDateString() === new Date().toDateString() ? hm : new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ' + hm;
+  return { m, d };
+}
+window.addEventListener('online', () => refresh());
+window.addEventListener('offline', () => { staleNote = t('offline_now'); const c = cities[current]; if (c && last) render(c, last); });
+
 // ---------- Onglet Météo ----------
 // Barre des villes : reconstruite seulement si la liste change, sinon simple bascule (pas de clignotement)
 let citiesSig = '';
@@ -193,7 +213,10 @@ function prefetchCities() {
   const run = async () => {
     for (const c of cities) {
       if (c === cities[current]) continue;
-      try { const f = await api<Forecast>(`/api/forecast?lat=${c.lat}&lon=${c.lon}`); await set(`fc:${c.lat.toFixed(2)},${c.lon.toFixed(2)}`, JSON.stringify(f)); } catch { /* hors ligne */ }
+      try {
+        const old = await get(`fc:${c.lat.toFixed(2)},${c.lon.toFixed(2)}`);
+        if (old && Date.now() - Date.parse(JSON.parse(old).generated) < 45 * 60e3) continue; // encore frais
+        const f = await api<Forecast>(`/api/forecast?lat=${c.lat}&lon=${c.lon}`); await set(`fc:${c.lat.toFixed(2)},${c.lon.toFixed(2)}`, JSON.stringify(f)); } catch { /* hors ligne */ }
       await new Promise((r) => setTimeout(r, 400));
     }
   };
@@ -237,6 +260,7 @@ function render(c: City, f: Forecast) {
   setScene({ kind: kind as any, intensity: Math.min(1, (n.precip ?? 0) / 4 + (n.code >= 63 ? 0.3 : 0)), wind: n.wind ?? 0, windDir: n.dir ?? 270, cloud: n.cloud ?? 0, isNight: night(n.time) });
   $('now').innerHTML = `
     <button class="sharebtn" id="btn-share" aria-label="${t('share')}">⤴</button>
+    ${staleNote ? `<div class="stale">📡 ${esc(staleNote)}</div>` : ''}
     <div class="place">${c.gps ? '📍 ' : ''}${esc(c.name)}<span class="muted small"> · ${Math.round(f.location.elevation)} m</span></div>
     <div class="nowcast">${nowcastLine(f.nowcast)}</div>
     <div class="big"><span class="emoji">${icoAt(n)}</span><span class="temp" id="nowtemp" data-v="${prevT ?? ''}">${prevT !== undefined ? prevT + '°' : deg(n.temp)}</span></div>
@@ -327,15 +351,28 @@ function renderMore(c: City, f: Forecast) {
     </div>`;
 }
 
+type Pass = { name: string; elevation: number; temp: number; tmin: number; snow24: number; depth?: number; status: string; report: { state: string; n: number; ts: number } | null };
 async function renderPasses() {
   try {
-    const { results } = await api<{ results: { name: string; elevation: number; temp: number; tmin: number; snow24: number; status: string }[] }>('/api/passes');
+    const { results } = await api<{ results: Pass[] }>('/api/passes');
+    const ST: Record<string, string> = { ouvert: t('pass_open'), chaines: t('pass_chains'), ferme: t('pass_closed') };
     $('passes').innerHTML = results.map((p) => {
       const st = p.status === 'neige' ? t('pass_snow', { v: Math.round(p.snow24) }) : p.status === 'neige-faible' ? t('pass_snow_light') : p.status === 'verglas' ? t('pass_ice') : t('pass_ok');
-      return `<div class="kv"><span>${esc(p.name)} <span class="muted small">${p.elevation} m · ${deg(p.temp)} (min ${deg(p.tmin)})</span></span><b class="st-${p.status}">${st}</b></div>`;
-    }).join('');
+      const rep = p.report ? `<div class="small rep-${p.report.state}">👥 ${ST[p.report.state] ?? p.report.state} · ${t('pass_reported', { m: Math.max(1, Math.round((Date.now() / 1000 - p.report.ts) / 60)), n: p.report.n })}</div>` : '';
+      return `<div class="pass"><div class="kv"><span>${esc(p.name)} <span class="muted small">${p.elevation} m · ${deg(p.temp)} (min ${deg(p.tmin)})${p.depth ? ` · ❄️ ${p.depth} cm ${t('pass_ground')}` : ''}</span></span><b class="st-${p.status}">${st}</b></div>
+        ${rep}<div class="pass-btns">${Object.entries(ST).map(([k, v]) => `<button data-pass="${esc(p.name)}" data-state="${k}">${v}</button>`).join('')}</div></div>`;
+    }).join('') + `<p class="muted small">${t('pass_note')}</p>`;
   } catch { $('passes').innerHTML = '<p class="muted small">–</p>'; }
 }
+$('passes').addEventListener('click', async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pass]');
+  if (!b) return;
+  tick();
+  try {
+    await api('/api/passes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device: await get('device_key'), pass: b.dataset.pass, state: b.dataset.state }) });
+    toast(t('report_sent')); renderPasses();
+  } catch (err) { toast(String((err as Error).message)); }
+});
 
 async function renderScores(c: City) {
   try {
@@ -653,17 +690,18 @@ async function refresh() {
   if (!c) { $('now').innerHTML = `<div class="loading">${t('add_hint')}</div>`; return; }
   const key = `fc:${c.lat.toFixed(2)},${c.lon.toFixed(2)}`;
   const cached = await get(key);
-  if (cached) { try { render(c, JSON.parse(cached)); } catch { /* cache invalide */ } }
+  if (cached) { try { const f = freshen(JSON.parse(cached)); const a = ageText(f.generated); staleNote = a.m > 90 ? t('data_from', { d: a.d }) : ''; render(c, f); } catch { /* cache invalide */ } }
   else $('now').innerHTML = '<div class="skel"></div><div class="skel s2"></div><div class="skel s3"></div>';
   try {
     const f = await api<Forecast>(`/api/forecast?lat=${c.lat}&lon=${c.lon}`);
+    staleNote = '';
     if (cities[current] === c) render(c, f);
     prefetchCities();
     if (toolsKey !== key) { toolsKey = key; toolsCityChanged(); }
     set(key, JSON.stringify(f));
   } catch (e) {
-    if (!cached) $('now').innerHTML = `<div class="loading">${t('error_load', { e: esc(String((e as Error).message)) })}</div>`;
-    else toast(t('error_load', { e: esc(String((e as Error).message)) }));
+    if (!cached) $('now').innerHTML = `<div class="loading">${navigator.onLine ? t('error_load', { e: esc(String((e as Error).message)) }) : t('offline_nodata')}</div>`;
+    else if (cities[current] === c && last) { const a = ageText(last.generated); staleNote = t('offline_from', { d: a.d }); render(c, last); }
   }
   if (tab === 'more') renderScores(c);
   if (map && tab === 'map') { map.setView([c.lat, c.lon], Math.max(map.getZoom(), 7)); if (mapKey() !== loadedKey) loadMap(); }
@@ -732,6 +770,10 @@ $('langs').addEventListener('click', async (e) => {
   if (map) drawLayer();
 });
 
+$('locktoggle').addEventListener('change', async (e) => {
+  await set('lock_alert', (e.target as HTMLInputElement).checked ? '1' : '0');
+  if (Capacitor.getPlatform() === 'android') Bridge.refresh().catch(() => {});
+});
 $('fxtoggle').addEventListener('change', async (e) => {
   const on = (e.target as HTMLInputElement).checked;
   setFxEnabled(on); await set('fx_on', on ? '1' : '0');
@@ -779,13 +821,37 @@ async function addCity(c: City) {
   await save(); refresh();
 }
 
+// ---------- Liens vers un lieu (partage, widgets) : https://meteo.amn-conseil.fr/l?lat=…&lon=…&n=… ----------
+const placeLink = (c: City) => `https://meteo.amn-conseil.fr/l?lat=${c.lat.toFixed(3)}&lon=${c.lon.toFixed(3)}&n=${encodeURIComponent(c.name)}`;
+let linkOpened = false;
+async function openLink(href: string | undefined | null) {
+  if (!href) return false;
+  try {
+    const u = new URL(href);
+    if (u.pathname !== '/l') return false;
+    const lat = Number(u.searchParams.get('lat')), lon = Number(u.searchParams.get('lon'));
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return false;
+    const name = (u.searchParams.get('n') ?? '').slice(0, 60) || `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+    linkOpened = true;
+    // lien d'un widget vers la position : on reste sur la position
+    const g = cities.findIndex((x) => x.gps && Math.abs(x.lat - lat) < 0.02 && Math.abs(x.lon - lon) < 0.02);
+    if (g >= 0) { current = g; await save(); refresh(); }
+    else await addCity({ name, lat, lon });
+    if (!NATIVE) history.replaceState(null, '', '/');
+    if (tab !== 'weather') showTab('weather');
+    return true;
+  } catch { return false; }
+}
+if (NATIVE) App.addListener('appUrlOpen', (e) => { openLink(e.url); });
+
 $('now').addEventListener('click', async (e) => {
   if (!(e.target as HTMLElement).closest('#btn-share') || !last) return;
   const c = cities[current], n = last.current, d = last.daily[0];
-  const txt = `${c.name} : ${deg(n.temp)}, ${lbl(n.code)} (↓${deg(d?.tmin)} ↑${deg(d?.tmax)}). ${nowcastLine(last.nowcast)}`;
+  const al = (last.alerts ?? [])[0];
+  const txt = `${c.name} : ${deg(n.temp)}, ${lbl(n.code)} (↓${deg(d?.tmin)} ↑${deg(d?.tmax)}). ${nowcastLine(last.nowcast)}${al ? `\n⚠️ ${al.title} (vigilance ${al.level})` : ''}\n${placeLink(c)}`;
   const ok = await shareImage({ city: c.name, temp: Math.round(n.temp), icon: icoAt(n), cond: lbl(n.code), tmin: d?.tmin, tmax: d?.tmax, line: nowcastLine(last.nowcast),
     hours: last.hourly.slice(1, 7).map((h) => ({ h: h.time.slice(11, 13) + 'h', i: icoAt(h), t: Math.round(h.temp) })), sky: document.body.dataset.sky ?? 'clear' }, txt).catch(() => false);
-  if (!ok && (await share('DZ Météo', txt, 'https://meteo.amn-conseil.fr')) === 'copied') toast(t('copied'));
+  if (!ok && (await share('DZ Météo', txt, placeLink(c))) === 'copied') toast(t('copied'));
 });
 onSwipe($('now'), async (d) => {
   if (cities.length < 2) return;
@@ -803,6 +869,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
   // Retour après 30 min ou plus : on revient sur la position, comme à l'ouverture
   const back = hiddenAt && Date.now() - hiddenAt > 30 * 60e3;
+  if (back) prefetched = false;
   if (back && cities.some((c) => c.gps)) { current = 0; locate(true); sendPing(); return; }
   if (Date.now() - lastRefresh < 120_000) return;
   refresh(); if (cities.some((c) => c.gps)) locate(false);
@@ -862,10 +929,14 @@ initTools({ api, city: () => cities[current], cities: () => cities, forecast: ()
 load().then(async () => {
   setFxEnabled((await get('fx_on')) !== '0');
   ($('fxtoggle') as HTMLInputElement).checked = (await get('fx_on')) !== '0';
+  ($('locktoggle') as HTMLInputElement).checked = (await get('lock_alert')) !== '0';
+  $('lockrow').hidden = Capacitor.getPlatform() !== 'android';
   document.querySelectorAll('#langs button').forEach((x) => x.classList.toggle('on', (x as HTMLElement).dataset.lang === getLang()));
   refresh().finally(() => { const sp = document.getElementById('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); } });
   // 1) position (sélectionnée si aucune position connue), 2) notifications, 3) mise à jour
-  await locate(true); // ouverture : toujours sur la position (si autorisée)
+  // lien de partage ou de widget : on ouvre ce lieu ; sinon l'appli s'ouvre sur la position
+  if (!(await openLink(NATIVE ? (await App.getLaunchUrl().catch(() => null))?.url : location.href))) await locate(true);
+  else locate(false);
   booting = false;
   await doPushSync(false);
   checkApkUpdate();

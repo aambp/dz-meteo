@@ -77,12 +77,12 @@ export const PASSES = [
   { id: 'babor', name: 'Babor', lat: 36.49, lon: 5.539 },
 ];
 
-export async function passes() {
+export async function passes(env?: Env) {
   const u = `${OM}?latitude=${PASSES.map((p) => p.lat).join(',')}&longitude=${PASSES.map((p) => p.lon).join(',')}`
-    + `&hourly=temperature_2m,snowfall,precipitation,relative_humidity_2m&forecast_days=2&timezone=${TZ}`;
-  const arr = await getJson<{ elevation: number; hourly: { time: string[]; temperature_2m: number[]; snowfall: number[]; precipitation: number[]; relative_humidity_2m: number[] } }[]>(u, 3600);
+    + `&hourly=temperature_2m,snowfall,precipitation,relative_humidity_2m,snow_depth&forecast_days=2&timezone=${TZ}`;
+  const arr = await getJson<{ elevation: number; hourly: { time: string[]; temperature_2m: number[]; snowfall: number[]; precipitation: number[]; relative_humidity_2m: number[]; snow_depth: (number | null)[] } }[]>(u, 3600);
   const nowH = new Date(Date.now() + 3600e3).toISOString().slice(0, 13);
-  return PASSES.map((p, k) => {
+  const list = PASSES.map((p, k) => {
     const h = arr[k].hourly;
     let i = h.time.findIndex((t) => t.slice(0, 13) === nowH); if (i < 0) i = 0;
     let snow = 0, ice = false, firstSnow: string | null = null, tmin = 99;
@@ -94,8 +94,28 @@ export async function passes() {
       if (h.temperature_2m[x] <= 0.5 && ((h.precipitation[x] ?? 0) > 0 || (h.relative_humidity_2m[x] ?? 0) >= 92)) ice = true;
     }
     const status = snow >= 5 ? 'neige' : snow >= 0.5 ? 'neige-faible' : ice ? 'verglas' : 'ok';
-    return { ...p, elevation: Math.round(arr[k].elevation), temp: r1(h.temperature_2m[i]), tmin: r1(tmin), snow24: r1(snow), firstSnow, status };
+    const depth = Math.round((h.snow_depth?.[i] ?? 0) * 100); // cm au sol
+    return { ...p, elevation: Math.round(arr[k].elevation), temp: r1(h.temperature_2m[i]), tmin: r1(tmin), snow24: r1(snow), depth, firstSnow, status };
   });
+  if (!env) return list;
+  // État signalé par les usagers ces 12 dernières heures (le plus récent l'emporte, avec le nombre de confirmations)
+  const since = Math.floor(Date.now() / 1000) - 12 * 3600;
+  const { results } = await env.DB.prepare('SELECT pass, state, COUNT(*) n, MAX(ts) ts FROM pass_report WHERE ts > ? GROUP BY pass, state ORDER BY ts DESC').bind(since).all<{ pass: string; state: string; n: number; ts: number }>();
+  return list.map((p) => { const r = results.find((x) => x.pass === p.name); return { ...p, report: r ? { state: r.state, n: r.n, ts: r.ts } : null }; });
+}
+
+export const PASS_STATES = ['ouvert', 'chaines', 'ferme'] as const;
+export async function reportPass(env: Env, b: { device: string; pass: string; state: string }) {
+  if (!PASSES.some((p) => p.name === b.pass)) throw new Error('col inconnu');
+  if (!(PASS_STATES as readonly string[]).includes(b.state)) throw new Error('état inconnu');
+  const dev = String(b.device ?? '').slice(0, 64);
+  if (dev.length < 8) throw new Error('appareil requis');
+  const now = Math.floor(Date.now() / 1000);
+  const recent = await env.DB.prepare('SELECT ts FROM pass_report WHERE device = ? AND pass = ? AND ts > ?').bind(dev, b.pass, now - 1800).first();
+  if (recent) throw new Error('déjà signalé il y a moins de 30 min');
+  await env.DB.prepare('INSERT INTO pass_report (pass, state, device, ts) VALUES (?,?,?,?)').bind(b.pass, b.state, dev, now).run();
+  await env.DB.prepare('DELETE FROM pass_report WHERE ts < ?').bind(now - 7 * 86400).run();
+  return { ok: true };
 }
 
 // ---------- Carte de l'Algérie ----------

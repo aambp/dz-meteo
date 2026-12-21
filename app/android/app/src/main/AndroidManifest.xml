@@ -21,6 +21,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Liens partagés vers un lieu : https://meteo.amn-conseil.fr/l?lat=…&lon=…&n=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="meteo.amn-conseil.fr" android:pathPrefix="/l" />
+            </intent-filter>
 
         </activity>
 
@@ -44,6 +51,26 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/dz_meteo_widget_info" />
         </receiver>
+        <receiver
+            android:name=".DzRainWidget"
+            android:label="DZ Météo · pluie"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/dz_rain_widget_info" />
+        </receiver>
+        <activity
+            android:name=".WidgetConfigActivity"
+            android:label="Ville du widget"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
     </application>
 
     <!-- Permissions -->

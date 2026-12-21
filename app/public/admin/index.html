@@ -30,6 +30,7 @@
     .ok { color: #7ee2a8; } .warn { color: #ffd84d; } .bad { color: #ff6b6b; }
     .err { margin: 40px auto; max-width: 520px; text-align: center; }
     svg text { fill: var(--muted); font-size: 10px; }
+    .btn { background: #2aa39c; color: #fff; border: 0; border-radius: 10px; padding: 6px 10px; font: inherit; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -80,7 +81,13 @@
         const late = now - s.ts > 3900; return `<tr><td>${label}</td><td class="${late ? 'bad' : 'ok'}">il y a ${ago(s.ts, now)}</td><td class="muted">${Math.round(s.ms / 1000)} s · ${s.n} passages</td></tr>`; };
       const notifRow = (k, label) => { const r = d.notifs.find((x) => x.k === k) || { n: 0, ok: 0 }; return `<tr><td>${label}</td><td>${r.n}</td><td class="${r.n && r.ok < r.n ? 'warn' : 'ok'}">${r.ok}/${r.n}</td></tr>`; };
       const vig = Object.fromEntries(d.vigilance.map((v) => [v.k, v.n]));
+      const h = await fetch('/admin/api/health', { credentials: 'include' }).then((r) => r.json()).catch(() => null);
+      const sub = await watchState();
       $('#app').innerHTML = `
+        <div class="card w12 ${h?.problems?.length ? 'err' : ''}"><h2>Santé du service</h2>
+          ${h?.problems?.length ? `<ul>${h.problems.map((p) => `<li class="bad">${esc(p.text)}</li>`).join('')}</ul>` : '<p class="ok">✅ Tout fonctionne (tâches horaires et sources de données).</p>'}
+          <p class="muted small">Dernier contrôle : ${h?.ts ? 'il y a ' + ago(h.ts, now) : '—'} · ${h?.watchers ?? 0} appareil(s) alerté(s) en cas de panne
+          · <button id="watch" class="btn">${sub ? '🔕 Ne plus m’alerter sur cet appareil' : '🔔 M’alerter en cas de panne sur cet appareil'}</button></p></div>
         <div class="card kpi live"><h2><span class="dot"></span>En ligne</h2><div class="v">${c.online}</div><div class="muted small">5 dernières minutes</div></div>
         <div class="card kpi"><h2>Actifs 24 h</h2><div class="v">${c.d1}</div></div>
         <div class="card kpi"><h2>Actifs 7 j</h2><div class="v">${c.d7}</div><div class="muted small">+${c.new7} nouveaux</div></div>
@@ -101,7 +108,7 @@
         <div class="card w6"><h2>Versions (30 j)</h2>${bars(d.versions)}</div>
 
         <div class="card w4"><h2>Tâches planifiées (24 h)</h2>
-          <table>${cronCell('verification', 'Relevés aéroports')}${cronCell('vigilance', 'Carte de vigilance')}${cronCell('alertes', 'Alertes poussées')}${cronCell('resumes', 'Résumés quotidiens')}</table>
+          <table>${cronCell('verification', 'Relevés aéroports')}${cronCell('vigilance', 'Carte de vigilance')}${cronCell('alertes', 'Alertes poussées')}${cronCell('resumes', 'Résumés quotidiens')}${cronCell('surveillance', 'Surveillance')}</table>
           <p class="muted small">${d.stations.located} aéroports localisés · ${d.stations.obs24} relevés en 24 h · dernier il y a ${d.stations.lastobs ? ago(d.stations.lastobs, now) : '–'}</p></div>
         <div class="card w4"><h2>Notifications (7 j)</h2>
           <table><tr><th></th><th>Envois</th><th>Réussis</th></tr>${notifRow('alerte', 'Alertes')}${notifRow('resume', 'Résumés')}</table>
@@ -121,6 +128,28 @@
       const max = Math.max(1, ...d.wilayas.map((w) => w.n));
       for (const w of d.wilayas) if (w.lat) L.circleMarker([w.lat, w.lon], { radius: 6 + 18 * Math.sqrt(w.n / max), color: '#2aa39c', fillColor: '#2aa39c', fillOpacity: .5, weight: 1 }).bindTooltip(`${w.k} · ${w.name} : ${w.n}`).addTo(map);
     }
+    // Alertes techniques (Web Push) sur cet appareil
+    async function swReg() { return 'serviceWorker' in navigator ? navigator.serviceWorker.register('/sw.js') : null; }
+    async function watchState() { try { const r = await swReg(); return r && (await r.pushManager.getSubscription()); } catch { return null; } }
+    const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
+    document.addEventListener('click', async (e) => {
+      if (e.target.id !== 'watch') return;
+      try {
+        const reg = await swReg(); if (!reg) throw new Error('navigateur non compatible');
+        const cur = await reg.pushManager.getSubscription();
+        if (cur) {
+          await fetch('/admin/api/watch', { method: 'DELETE', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: cur.endpoint }) });
+          await cur.unsubscribe();
+        } else {
+          if ((await Notification.requestPermission()) !== 'granted') throw new Error('notifications refusées');
+          const { publicKey } = await fetch('/api/push/key').then((r) => r.json());
+          const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(publicKey) });
+          const r = await fetch('/admin/api/watch', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s.toJSON()) });
+          if (!r.ok) throw new Error((await r.json()).error);
+        }
+        load();
+      } catch (err) { alert('Impossible : ' + err.message + (/iPhone|iPad/.test(navigator.userAgent) ? '\nSur iPhone, ajoutez d’abord le site à l’écran d’accueil.' : '')); }
+    });
     load();
     setInterval(load, 30000);
   </script>
