@@ -95,6 +95,10 @@ async function load() {
   }
   if (!(await get('device_key'))) await set('device_key', crypto.randomUUID());
   if (current >= cities.length) current = 0;
+  // La position est toujours le premier lieu, et l'appli s'ouvre dessus
+  const gi = cities.findIndex((c) => c.gps);
+  if (gi > 0) cities.unshift(cities.splice(gi, 1)[0]);
+  if (gi >= 0) current = 0;
   await save();
 }
 
@@ -130,7 +134,8 @@ async function locate(select: boolean): Promise<City | null> {
     const gps: City = { name: rev.name, region: rev.region, lat, lon, gps: true };
     const wasCurrentGps = cities[current]?.gps;
     const i = cities.findIndex((c) => c.gps);
-    if (i >= 0) cities[i] = gps; else { cities.unshift(gps); current++; }
+    if (i === 0) cities[0] = gps;
+    else { if (i > 0) { cities.splice(i, 1); if (current > i) current--; } cities.unshift(gps); current++; }
     if (select || wasCurrentGps) current = cities.findIndex((c) => c.gps);
     await save();
     refresh();
@@ -743,8 +748,13 @@ pullToRefresh(async () => {
 
 let lastRefresh = 0;
 let toolsKey = '';
+let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || Date.now() - lastRefresh < 120_000) return;
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  // Retour après 30 min ou plus : on revient sur la position, comme à l'ouverture
+  const back = hiddenAt && Date.now() - hiddenAt > 30 * 60e3;
+  if (back && cities.some((c) => c.gps)) { current = 0; locate(true); sendPing(); return; }
+  if (Date.now() - lastRefresh < 120_000) return;
   refresh(); if (cities.some((c) => c.gps)) locate(false);
   sendPing();
 });
@@ -803,10 +813,9 @@ load().then(async () => {
   setFxEnabled((await get('fx_on')) !== '0');
   ($('fxtoggle') as HTMLInputElement).checked = (await get('fx_on')) !== '0';
   document.querySelectorAll('#langs button').forEach((x) => x.classList.toggle('on', (x as HTMLElement).dataset.lang === getLang()));
-  const hasGps = cities.some((c) => c.gps);
   refresh().finally(() => { const sp = document.getElementById('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); } });
   // 1) position (sélectionnée si aucune position connue), 2) notifications, 3) mise à jour
-  await locate(!hasGps);
+  await locate(true); // ouverture : toujours sur la position (si autorisée)
   booting = false;
   await doPushSync(false);
   checkApkUpdate();
