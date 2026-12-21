@@ -188,11 +188,17 @@ function renderCities() {
   renderZones();
 }
 function centerChip(smooth = true) {
-  const bar = $('cities'), b = bar.querySelector<HTMLElement>('.chip.on');
-  if (!b) return;
-  const left = b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2;
-  bar.scrollTo({ left: Math.max(0, left), behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  requestAnimationFrame(() => {
+    const bar = $('cities'), b = bar.querySelector<HTMLElement>('.chip.on');
+    if (!b || !bar.clientWidth) return;
+    const left = Math.max(0, Math.min(bar.scrollWidth - bar.clientWidth, b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2));
+    if (Math.abs(bar.scrollLeft - left) < 2) return;
+    // glissé si la ville est déjà à l'écran, saut direct sinon (ville ajoutée, lien ouvert)
+    const visible = b.offsetLeft >= bar.scrollLeft && b.offsetLeft + b.offsetWidth <= bar.scrollLeft + bar.clientWidth;
+    bar.scrollTo({ left, behavior: smooth && visible && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  });
 }
+window.addEventListener('resize', () => centerChip(false));
 // Changement de ville : bascule immédiate, fondu court, prévision en cache affichée tout de suite
 function selectCity(i: number, dir = 0) {
   if (i === current || !cities[i]) return;
