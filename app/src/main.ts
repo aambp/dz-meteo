@@ -29,6 +29,7 @@ type Forecast = {
   air: { aqi: number | null; pm10: number | null; pm25: number | null; dust: number | null; uv: number | null } | null;
 };
 
+declare const __APP_VERSION__: string;
 const NATIVE = Capacitor.isNativePlatform();
 const API = NATIVE ? (import.meta.env.VITE_API_URL ?? 'https://meteo.amn-conseil.fr') : '';
 const Bridge = registerPlugin<{ refresh(): Promise<void>; hasFirebase(): Promise<{ value: boolean }> }>('WidgetBridge');
@@ -745,7 +746,20 @@ let toolsKey = '';
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || Date.now() - lastRefresh < 120_000) return;
   refresh(); if (cities.some((c) => c.gps)) locate(false);
+  sendPing();
 });
+// ---------- Statistiques anonymes (identifiant aléatoire, version, langue, zone ~10 km) ----------
+let lastPing = 0;
+async function sendPing() {
+  if (Date.now() - lastPing < 10 * 60e3) return;
+  lastPing = Date.now();
+  const c = cities.find((x) => x.gps) ?? cities[current];
+  let version = __APP_VERSION__;
+  if (NATIVE) { try { const i = await App.getInfo(); version = `${i.version} (${i.build})`; } catch { /* web */ } }
+  fetch(`${API}/api/ping`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+    body: JSON.stringify({ device: await get('device_key'), platform: Capacitor.getPlatform(), version, lang: getLang(), lat: c?.lat, lon: c?.lon, push: notifOn && !!(await get('push_id')) }) }).catch(() => {});
+}
+
 // ---------- Mises à jour ----------
 function updateBanner(text: string, btn: string, onGo: () => void, onLater?: () => void) {
   let el = document.getElementById('upd');
@@ -795,4 +809,5 @@ load().then(async () => {
   booting = false;
   await doPushSync(false);
   checkApkUpdate();
+  sendPing();
 });

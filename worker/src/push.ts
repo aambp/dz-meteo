@@ -5,6 +5,7 @@ import { b64url, geohash } from './util';
 import { sendPush, type VapidKeys } from './webpush';
 import { sendFcm } from './fcm';
 import type { Alert } from './blend';
+import { logNotif } from './admin';
 
 export const MAX_ZONES = 5;
 const LANGS = ['fr', 'ar', 'kab'];
@@ -118,6 +119,7 @@ export async function runAlerts(env: Env, alertsFor: AlertsFor) {
               JSON.stringify({ title: `DZ Météo · ${title}`, body, tag: key }), keys, { ttl: 6 * 3600, urgency: 'high', topic: a.id });
           }
         } catch { status = 0; }
+        await logNotif(env, 'alerte', a.type, a.level, status, t.device_id);
         if (status === 201 || status === 200) sent++;
         else if (status === 404 || status === 410) { dead++; await unregister(env, t.device_id); }
         else await env.DB.prepare('DELETE FROM sent WHERE device_id = ? AND alert_key = ?').bind(t.device_id, key).run(); // réessai au prochain passage
@@ -155,6 +157,7 @@ export async function runSummaries(env: Env, forFirstZone: (lat: number, lon: nu
     const m = f && text(d.lang, d.name, f, evening);
     if (!m) continue;
     const st = await sendTo(env, d, m.title, m.body, `resume-${evening ? 'soir' : 'matin'}`).catch(() => 0);
+    await logNotif(env, 'resume', evening ? 'soir' : 'matin', null, st, d.id);
     if (st === 200 || st === 201) sent++;
     else if (st === 404 || st === 410) await unregister(env, d.id);
   }

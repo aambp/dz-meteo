@@ -14,6 +14,7 @@ import { agri, fireRisk, health, route, climate, ask, summaryText } from './extr
 import { nowcastAndSun, airQuality, passes, mapData, scoresNear, addReport, listReports } from './features';
 import { WILAYAS } from './wilayas';
 import { publishApk } from './publish';
+import { ping, stats, checkAdmin, logCron } from './admin';
 import { beaches, marineDetail, bulletin, seaGrid, seaAlerts, BEACHES } from './marine';
 import type { Alert } from './blend';
 
@@ -242,6 +243,11 @@ export default {
       if (url.pathname === '/api/push/key') return json({ publicKey: (await vapid(env)).publicKey, fcm: !!env.FCM_SERVICE_ACCOUNT }, 200, 3600);
       if (url.pathname === '/api/push/register' && req.method === 'POST') return json(await register(env, await req.json()), 200, 0);
       if (url.pathname.startsWith('/api/push/') && req.method === 'DELETE') { await unregister(env, url.pathname.split('/').pop()!); return json({ ok: true }, 200, 0); }
+      if (url.pathname === '/api/ping' && req.method === 'POST') return json(await ping(env, req), 200, 0);
+      if (url.pathname === '/admin/api/stats') {
+        try { const email = await checkAdmin(req); return json({ email, ...(await stats(env)) }, 200, 0); }
+        catch (e) { return json({ error: (e as Error).message }, 403, 0); }
+      }
       if (url.pathname === '/api/publish' && req.method === 'PUT') {
         try { return json(await publishApk(env, req), 200, 0); }
         catch (e) { return json({ error: (e as Error).message }, 403, 0); }
@@ -323,10 +329,18 @@ export default {
 
   async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil((async () => {
-      await verify(env).catch((e) => console.error('verify', e));
-      console.log('vigilance', await computeVigilance(env).catch((e) => String(e)));
-      console.log('alertes', await runAlerts(env, (lat, lon) => alertsAt(env, lat, lon)));
-      console.log('résumés', await runSummaries(env, (lat, lon) => forecast(env, lat, lon), summaryText).catch((e) => String(e)));
+      const step = async (name: string, fn: () => Promise<unknown>) => {
+        const t0 = Date.now();
+        const r = await fn().catch((e) => ({ error: String(e) }));
+        await logCron(env, name, Date.now() - t0, r);
+      };
+      await step('verification', () => verify(env));
+      await step('vigilance', () => computeVigilance(env));
+      await step('alertes', () => runAlerts(env, (lat, lon) => alertsAt(env, lat, lon)));
+      await step('resumes', () => runSummaries(env, (lat, lon) => forecast(env, lat, lon), summaryText));
+      await env.DB.prepare('DELETE FROM cron_log WHERE ts < ?').bind(Math.floor(Date.now() / 1000) - 7 * 86400).run();
+      await env.DB.prepare('DELETE FROM notif_log WHERE ts < ?').bind(Math.floor(Date.now() / 1000) - 90 * 86400).run();
+      await env.DB.prepare('DELETE FROM active_day WHERE day < ?').bind(new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)).run();
     })());
   },
 };

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>DZ Météo · Admin</title>
+  <link rel="icon" href="/icon.svg" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <style>
+    :root { --bg: #0f1a33; --card: #172a52; --line: #253a66; --txt: #eef3ff; --muted: #9db0d6; --teal: #2aa39c; --navy: #22407f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--txt); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: #0f1a33ee; backdrop-filter: blur(8px); z-index: 1000; }
+    header b { font-size: 17px; display: flex; gap: 10px; align-items: center; }
+    .muted { color: var(--muted); } .small { font-size: 12px; }
+    main { padding: 16px 20px 40px; display: grid; gap: 14px; grid-template-columns: repeat(12, 1fr); max-width: 1400px; margin: 0 auto; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+    .card h2 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+    .kpi { grid-column: span 2; } .kpi .v { font-size: 30px; font-weight: 700; } .kpi.live .v { color: #7ee2a8; }
+    .w4 { grid-column: span 4; } .w6 { grid-column: span 6; } .w8 { grid-column: span 8; } .w12 { grid-column: span 12; }
+    @media (max-width: 1000px) { .kpi { grid-column: span 4; } .w4, .w6, .w8 { grid-column: span 12; } }
+    @media (max-width: 560px) { .kpi { grid-column: span 6; } }
+    table { width: 100%; border-collapse: collapse; } td, th { padding: 6px 4px; border-top: 1px solid var(--line); text-align: left; } th { color: var(--muted); font-weight: 500; font-size: 12px; border-top: 0; }
+    .bar { display: grid; grid-template-columns: 110px 1fr 44px; gap: 8px; align-items: center; padding: 4px 0; }
+    .bar i { display: block; height: 8px; border-radius: 4px; background: var(--teal); }
+    #map { height: 360px; border-radius: 12px; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #7ee2a8; margin-right: 6px; box-shadow: 0 0 0 0 #7ee2a888; animation: p 1.6s infinite; }
+    @keyframes p { to { box-shadow: 0 0 0 8px #7ee2a800; } }
+    .ok { color: #7ee2a8; } .warn { color: #ffd84d; } .bad { color: #ff6b6b; }
+    .err { margin: 40px auto; max-width: 520px; text-align: center; }
+    svg text { fill: var(--muted); font-size: 10px; }
+  </style>
+</head>
+<body>
+  <header><b><img src="/icon.svg" width="26" height="26" alt="" /> DZ Météo · Admin</b><span class="muted small" id="who"></span></header>
+  <main id="app"><div class="card w12 muted">Chargement…</div></main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const ago = (ts, now) => { const s = now - ts; return s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} j`; };
+    const PL = { android: '🤖 Android', ios: '🍎 iPhone', web: '🌐 Site / PWA' };
+    const LG = { fr: 'Français', ar: 'العربية', kab: 'Taqbaylit' };
+    let map, layer;
+
+    function bars(rows, label = (k) => k ?? '–') {
+      const max = Math.max(1, ...rows.map((r) => r.n));
+      return rows.length ? rows.map((r) => `<div class="bar"><span>${esc(label(r.k))}</span><i style="width:${(r.n / max) * 100}%"></i><b>${r.n}</b></div>`).join('') : '<p class="muted small">Aucune donnée pour l’instant.</p>';
+    }
+    function chart(rows) {
+      if (!rows.length) return '<p class="muted small">Aucune donnée pour l’instant.</p>';
+      const W = 700, H = 160, P = 24, max = Math.max(1, ...rows.map((r) => r.n));
+      const x = (i) => P + (i * (W - 2 * P)) / Math.max(1, rows.length - 1), y = (n) => H - P - (n / max) * (H - 2 * P);
+      const pts = rows.map((r, i) => `${x(i)},${y(r.n)}`).join(' ');
+      return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
+        <polyline points="${P},${H - P} ${pts} ${x(rows.length - 1)},${H - P}" fill="#2aa39c33" stroke="none"/>
+        <polyline points="${pts}" fill="none" stroke="#2aa39c" stroke-width="2.5"/>
+        ${rows.map((r, i) => `<circle cx="${x(i)}" cy="${y(r.n)}" r="3" fill="#2aa39c"><title>${r.k} : ${r.n}</title></circle>`).join('')}
+        <text x="${P}" y="${H - 6}">${rows[0].k.slice(5)}</text><text x="${W - P}" y="${H - 6}" text-anchor="end">${rows[rows.length - 1].k.slice(5)}</text>
+        <text x="${P}" y="14">max ${max}</text>
+      </svg>`;
+    }
+
+    async function load() {
+      let d;
+      try {
+        const r = await fetch('/admin/api/stats', { credentials: 'include' });
+        d = await r.json();
+        if (!r.ok) throw new Error(d.error || r.status);
+      } catch (e) {
+        $('#app').innerHTML = `<div class="card w12 err"><h2>Accès refusé</h2><p>${esc(e.message)}</p><p class="muted small">Connectez-vous avec un compte autorisé.</p></div>`;
+        return;
+      }
+      $('#who').textContent = `${d.email} · mis à jour ${new Date(d.now * 1000).toLocaleTimeString('fr-FR')}`;
+      const c = d.counts, now = d.now;
+      const cronStep = (n) => d.cron.find((x) => x.step === n);
+      const cronCell = (n, label) => { const s = cronStep(n); if (!s) return `<tr><td>${label}</td><td class="warn">jamais (24 h)</td><td></td></tr>`;
+        const late = now - s.ts > 3900; return `<tr><td>${label}</td><td class="${late ? 'bad' : 'ok'}">il y a ${ago(s.ts, now)}</td><td class="muted">${Math.round(s.ms / 1000)} s · ${s.n} passages</td></tr>`; };
+      const notifRow = (k, label) => { const r = d.notifs.find((x) => x.k === k) || { n: 0, ok: 0 }; return `<tr><td>${label}</td><td>${r.n}</td><td class="${r.n && r.ok < r.n ? 'warn' : 'ok'}">${r.ok}/${r.n}</td></tr>`; };
+      const vig = Object.fromEntries(d.vigilance.map((v) => [v.k, v.n]));
+      $('#app').innerHTML = `
+        <div class="card kpi live"><h2><span class="dot"></span>En ligne</h2><div class="v">${c.online}</div><div class="muted small">5 dernières minutes</div></div>
+        <div class="card kpi"><h2>Actifs 24 h</h2><div class="v">${c.d1}</div></div>
+        <div class="card kpi"><h2>Actifs 7 j</h2><div class="v">${c.d7}</div><div class="muted small">+${c.new7} nouveaux</div></div>
+        <div class="card kpi"><h2>Actifs 30 j</h2><div class="v">${c.d30}</div></div>
+        <div class="card kpi"><h2>Installations</h2><div class="v">${c.total}</div><div class="muted small">${c.sessions} sessions</div></div>
+        <div class="card kpi"><h2>Inscrits aux alertes</h2><div class="v">${d.push.reduce((s, x) => s + x.n, 0)}</div><div class="muted small">${d.zones.n} zones · ${d.push.reduce((s, x) => s + (x.resume || 0), 0)} résumés</div></div>
+
+        <div class="card w8"><h2>Utilisateurs actifs par jour (30 j)</h2>${chart(d.dau)}</div>
+        <div class="card w4"><h2>Plateformes (30 j)</h2>${bars(d.platforms, (k) => PL[k] || k)}<h2 style="margin-top:14px">Langues</h2>${bars(d.langs, (k) => LG[k] || k)}</div>
+
+        <div class="card w8"><h2>Répartition (30 j) · par wilaya</h2><div id="map"></div></div>
+        <div class="card w4"><h2>Top wilayas</h2>${bars(d.wilayas.slice(0, 10), (k) => k)}<h2 style="margin-top:14px">Pays</h2>${bars(d.countries)}</div>
+
+        <div class="card w6"><h2><span class="dot"></span>Connectés (dernière heure)</h2>
+          <table><tr><th>Vu</th><th>Plateforme</th><th>Version</th><th>Langue</th><th>Zone</th></tr>
+          ${d.online.length ? d.online.map((u) => `<tr><td>il y a ${ago(u.last_seen, now)}</td><td>${PL[u.platform] || esc(u.platform)}</td><td class="muted">${esc(u.version)}</td><td>${esc(u.lang)}</td><td>${u.wilaya ? (d.wilayas.find((w) => w.k === u.wilaya)?.name || u.wilaya) : esc(u.country || '–')}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">Personne dans la dernière heure.</td></tr>'}
+          </table></div>
+        <div class="card w6"><h2>Versions (30 j)</h2>${bars(d.versions)}</div>
+
+        <div class="card w4"><h2>Tâches planifiées (24 h)</h2>
+          <table>${cronCell('verification', 'Relevés aéroports')}${cronCell('vigilance', 'Carte de vigilance')}${cronCell('alertes', 'Alertes poussées')}${cronCell('resumes', 'Résumés quotidiens')}</table>
+          <p class="muted small">${d.stations.located} aéroports localisés · ${d.stations.obs24} relevés en 24 h · dernier il y a ${d.stations.lastobs ? ago(d.stations.lastobs, now) : '–'}</p></div>
+        <div class="card w4"><h2>Notifications (7 j)</h2>
+          <table><tr><th></th><th>Envois</th><th>Réussis</th></tr>${notifRow('alerte', 'Alertes')}${notifRow('resume', 'Résumés')}</table>
+          <h2 style="margin-top:14px">Types d’alertes</h2>${bars(d.notifTypes)}</div>
+        <div class="card w4"><h2>Vigilance en cours</h2>
+          <table><tr><td>🔴 Rouge</td><td>${vig.rouge || 0}</td></tr><tr><td>🟠 Orange</td><td>${vig.orange || 0}</td></tr><tr><td>🟡 Jaune</td><td>${vig.jaune || 0}</td></tr><tr><td>🟢 Aucune</td><td>${vig.aucune || 0}</td></tr></table>
+          <h2 style="margin-top:14px">Signalements (24 h)</h2>${bars(d.reports)}</div>
+
+        <div class="card w6"><h2>Fiabilité des modèles (erreur moyenne, tous aéroports)</h2>
+          <table><tr><th>Modèle</th><th>Erreur</th><th>Mesures</th></tr>${d.scores.map((s, i) => `<tr><td>${i === 0 ? '🏆 ' : ''}${esc(s.model)}</td><td>${s.mae}°</td><td class="muted">${s.n}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">En cours de calcul.</td></tr>'}</table></div>
+        <div class="card w6"><h2>Dernières notifications</h2>
+          <table><tr><th>Quand</th><th>Type</th><th>Niveau</th><th>Statut</th></tr>${d.recentNotifs.map((n) => `<tr><td>il y a ${ago(n.ts, now)}</td><td>${esc(n.kind)} · ${esc(n.type || '')}</td><td>${esc(n.level || '')}</td><td class="${[200, 201].includes(n.status) ? 'ok' : 'bad'}">${n.status}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Aucune pour l’instant.</td></tr>'}</table></div>`;
+
+      if (map) { map.remove(); map = null; }
+      map = L.map('map', { zoomControl: false, attributionControl: false }).fitBounds([[19, -8.7], [37.2, 12]]);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}').addTo(map);
+      const max = Math.max(1, ...d.wilayas.map((w) => w.n));
+      for (const w of d.wilayas) if (w.lat) L.circleMarker([w.lat, w.lon], { radius: 6 + 18 * Math.sqrt(w.n / max), color: '#2aa39c', fillColor: '#2aa39c', fillOpacity: .5, weight: 1 }).bindTooltip(`${w.k} · ${w.name} : ${w.n}`).addTo(map);
+    }
+    load();
+    setInterval(load, 30000);
+  </script>
+</body>
+</html>

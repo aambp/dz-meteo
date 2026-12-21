@@ -1,5 +1,5 @@
 // Service worker : appli disponible hors ligne, dernières prévisions en cache
-const CACHE = 'dzm-v13';
+const CACHE = 'dzm-v14';
 const API_CACHE = 'dzm-api';
 const SHELL = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
 
@@ -10,6 +10,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
+  if (url.pathname.startsWith('/admin') || url.pathname.endsWith('.apk')) return; // jamais par le service worker
   if (url.pathname.startsWith('/api/push') || url.pathname.startsWith('/api/report') || url.pathname === '/api/version') return; // jamais en cache
   if (url.pathname.startsWith('/api/') || e.request.mode === 'navigate') {
     // réseau d'abord, cache en secours (hors ligne) ; cache des API limité à 30 entrées
