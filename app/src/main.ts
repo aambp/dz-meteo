@@ -62,8 +62,16 @@ const ICO: Record<number, string> = {
 };
 const ico = (c: number) => ICO[c] ?? '⛅';
 const lbl = (c: number) => t(wmoKey(c));
-const night = (iso: string) => { const H = +iso.slice(11, 13); return H >= 19 || H < 7; };
-const icoAt = (h: { time: string; code: number }) => (night(h.time) && h.code <= 2 ? (h.code === 0 ? '🌙' : '☁️') : ico(h.code));
+// Nuit = entre le coucher et le lever du soleil du lieu (repli 19h–7h)
+let SUN: Record<string, { sunrise: string; sunset: string }> = {};
+const night = (iso: string) => {
+  const s = SUN[iso.slice(0, 10)];
+  if (s?.sunrise && s?.sunset) { const m = iso.slice(11, 16); return m < s.sunrise.slice(11, 16) || m >= s.sunset.slice(11, 16); }
+  const H = +iso.slice(11, 13); return H >= 19 || H < 7;
+};
+// La nuit, pas de soleil dans les icônes (averses 🌦️ → 🌧️, éclaircies → 🌙 / ☁️)
+const NIGHT_ICO: Record<string, string> = { '☀️': '🌙', '🌤️': '☁️', '⛅': '☁️', '🌦️': '🌧️' };
+const icoAt = (h: { time: string; code: number }) => { const i = ico(h.code); return night(h.time) ? NIGHT_ICO[i] ?? i : i; };
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
 const dir = (d: number) => DIRS[Math.round(d / 45) % 8];
 const deg = (x: number | null | undefined) => (x === null || x === undefined ? '–' : `${Math.round(x)}°`);
@@ -177,6 +185,7 @@ function nowcastLine(n: Forecast['nowcast']) {
 
 function render(c: City, f: Forecast) {
   last = f;
+  SUN = Object.fromEntries((f.sun ?? []).map((s) => [s.date, s]));
   const n = f.current, d0 = f.daily[0];
   const conf = d0?.confidence ?? 'moyenne';
   $('alerts').innerHTML = (f.alerts ?? []).map((a) => `
