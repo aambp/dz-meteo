@@ -16,8 +16,20 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Clé d'envoi Google Play : fournie par la CI (secrets GitHub), jamais dans le dépôt
+    signingConfigs {
+        release {
+            if (System.getenv("UPLOAD_KEYSTORE")) {
+                storeFile file(System.getenv("UPLOAD_KEYSTORE"))
+                storePassword System.getenv("UPLOAD_PASSWORD")
+                keyAlias System.getenv("UPLOAD_ALIAS") ?: "upload"
+                keyPassword System.getenv("UPLOAD_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv("UPLOAD_KEYSTORE")) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

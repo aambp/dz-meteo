@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DZ Météo · Politique de confidentialité</title>
+  <link rel="icon" href="/icon.svg" />
+  <style>
+    body { margin: 0; background: #0f1a33; color: #eef3ff; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+    h1 { font-size: 26px; display: flex; gap: 12px; align-items: center; } h2 { font-size: 18px; margin-top: 28px; color: #9fe3dc; }
+    a { color: #2aa39c; } .muted { color: #9db0d6; font-size: 14px; } td, th { padding: 6px 8px; border-top: 1px solid #253a66; text-align: left; vertical-align: top; } table { border-collapse: collapse; width: 100%; }
+    [dir=rtl] { text-align: right; }
+  </style>
+</head>
+<body>
+<main>
+  <h1><img src="/icon.svg" width="40" height="40" alt="" /> DZ Météo — Politique de confidentialité</h1>
+  <p class="muted">Dernière mise à jour : 21 décembre 2026 · Éditeur : AMN CONSEIL (SASU), Les Ulis, France — RCS Évry 988 243 515 · Contact : <a href="mailto:aam@amn-conseil.fr">aam@amn-conseil.fr</a></p>
+
+  <p>DZ Météo est une application de prévisions météorologiques pour l'Algérie. Elle est conçue pour fonctionner sans compte et sans collecter de données personnelles identifiantes.</p>
+
+  <h2>1. Données traitées</h2>
+  <table>
+    <tr><th>Donnée</th><th>Pourquoi</th><th>Conservation</th></tr>
+    <tr><td>Position de l'appareil (si vous l'autorisez), uniquement quand l'application est ouverte</td><td>Afficher la météo à l'endroit où vous êtes. La position n'est jamais suivie en arrière-plan.</td><td>Non conservée telle quelle (voir les lignes suivantes).</td></tr>
+    <tr><td>Zones d'alerte (jusqu'à 5 lieux, arrondis à ~1 km) et jeton de notification</td><td>Vous envoyer les alertes météo (vigilances, résumé quotidien) que vous avez activées.</td><td>Jusqu'à désactivation des alertes ou désinstallation (jeton invalidé).</td></tr>
+    <tr><td>Statistiques anonymes : identifiant aléatoire créé par l'application, plateforme, version, langue, zone arrondie à ~10 km, pays</td><td>Mesurer l'utilisation et la qualité du service.</td><td>13 mois maximum.</td></tr>
+    <tr><td>Signalements météo que vous envoyez (type de temps, position arrondie à ~1 km)</td><td>Les afficher aux autres utilisateurs.</td><td>24 heures.</td></tr>
+    <tr><td>Questions posées à l'assistant</td><td>Générer la réponse.</td><td>Non conservées.</td></tr>
+  </table>
+  <p>Aucun nom, e-mail, numéro de téléphone, contact ni identifiant publicitaire n'est collecté. Aucune donnée n'est vendue ni utilisée à des fins publicitaires.</p>
+
+  <h2>2. Sous-traitants</h2>
+  <p>Hébergement et base de données : Cloudflare (Workers, D1, Workers AI). Notifications : Google Firebase Cloud Messaging (Android) et services de notification du navigateur. Données météo : Open-Meteo, CAMS, NOAA aviationweather.gov, RainViewer — ces services reçoivent des coordonnées arrondies, jamais d'identifiant personnel.</p>
+
+  <h2>3. Vos droits</h2>
+  <p>Vous pouvez à tout moment désactiver la localisation et les notifications dans les réglages du téléphone ou dans l'application (bouton 🔔), ce qui supprime vos zones d'alerte de nos serveurs. Pour toute demande (accès, suppression), écrivez à <a href="mailto:aam@amn-conseil.fr">aam@amn-conseil.fr</a>. Vous pouvez aussi saisir la CNIL (cnil.fr).</p>
+
+  <h2>4. Enfants</h2>
+  <p>L'application ne s'adresse pas spécifiquement aux enfants et ne collecte aucune donnée personnelle les concernant.</p>
+
+  <hr style="border-color:#253a66;margin:36px 0" />
+  <section dir="rtl" lang="ar">
+    <h2>سياسة الخصوصية (ملخص)</h2>
+    <p>تطبيق DZ Météo لا يتطلب حساباً ولا يجمع أي معطيات شخصية تعرّف بهويتك. يُستعمل الموقع فقط عند فتح التطبيق لعرض الطقس حيث أنت، ولا يُتتبع في الخلفية. تُحفظ مناطق التنبيه (بدقة ~1 كم) لإرسال التنبيهات التي فعّلتها، وتُجمع إحصائيات مجهولة (معرف عشوائي، الإصدار، اللغة، منطقة بدقة ~10 كم). لا إعلانات ولا بيع للمعطيات. للتواصل: aam@amn-conseil.fr</p>
+  </section>
+</main>
+</body>
+</html>

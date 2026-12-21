@@ -771,7 +771,8 @@ function updateBanner(text: string, btn: string, onGo: () => void, onLater?: () 
 
 /** Appli Android : compare son numéro de build à la dernière version publiée. */
 async function checkApkUpdate() {
-  if (Capacitor.getPlatform() !== 'android') return;
+  // Version Google Play : les mises à jour passent par le Play Store (règle Google)
+  if (Capacitor.getPlatform() !== 'android' || import.meta.env.VITE_STORE === 'play') return;
   try {
     const info = await App.getInfo();
     const v = await api<{ code: number; name: string; apk: string | null }>('/api/version');

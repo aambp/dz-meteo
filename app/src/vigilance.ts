@@ -23,7 +23,7 @@ function when(iso: string) {
 
 export function alertLine(a: VAlert) {
   const unit = a.type === 'neige' ? ' cm' : a.type === 'vent' ? ' km/h' : a.type === 'pluie' ? ' mm/h' : a.type === 'sable' ? ' µg/m³' : a.type === 'mer' ? ' m' : '°C';
-  return `${ICON[a.type] ?? ''} ${t(('a_' + a.type) as any).replace(/^\S+\s/, '')} · ${when(a.start)} → ${a.end.slice(11, 13)}h${a.value !== undefined && a.value !== null ? ` · ${a.value}${unit}` : ''}`;
+  return `${ICON[a.type] ?? ''} ${t(('a_' + a.type) as any).replace(/^\S+\s/, '')} · ${when(a.start)} → ${a.end.slice(0, 10) === a.start.slice(0, 10) ? a.end.slice(11, 13) + 'h' : when(a.end)}${a.value !== undefined && a.value !== null ? ` · ${a.value}${unit}` : ''}`;
 }
 
 export async function renderVigilance(api: <T>(p: string) => Promise<T>, focus?: { lat: number; lon: number }) {
