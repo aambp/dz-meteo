@@ -9,6 +9,7 @@ import { t, setLang, getLang, dayLabel, wmoKey, type Lang } from './i18n';
 import { prayerTimes, hijriMonth } from './prayer';
 import { tick, setSky, skyKind, countUp, tempCurve, rangeBar, pullToRefresh, onSwipe, share } from './ux';
 import { initFx, setScene, pauseFx, setFxEnabled } from './fx';
+import { showWelcome, welcomeAlerts } from './welcome';
 import { renderVigilance, officialTitle, officialWhen, openOfficial, isLive, type OnmAlert } from './vigilance';
 import { renderSea, toggleBeach, waveRGBA } from './sea';
 import { initTools, toolsCityChanged, summaryPrefs } from './tools';
@@ -34,13 +35,6 @@ const NATIVE = Capacitor.isNativePlatform();
 const API = NATIVE ? (import.meta.env.VITE_API_URL ?? 'https://meteo.amn-conseil.fr') : '';
 const Bridge = registerPlugin<{ refresh(): Promise<void>; hasFirebase(): Promise<{ value: boolean }> }>('WidgetBridge');
 const MAX_ZONES = 5;
-const DEFAULTS: City[] = [
-  { name: 'Akbou', lat: 36.4571, lon: 4.5341, region: 'Wilaya de Béjaïa' },
-  { name: 'Beni Zikki', lat: 36.5649, lon: 4.5053, region: 'Wilaya de Tizi Ouzou' },
-  { name: 'Béjaïa', lat: 36.7509, lon: 5.0567, region: 'Wilaya de Béjaïa' },
-  { name: 'Tizi Ouzou', lat: 36.7169, lon: 4.0497, region: 'Wilaya de Tizi Ouzou' },
-  { name: 'Alger', lat: 36.7538, lon: 3.0588, region: "Wilaya d'Alger" },
-];
 /** La carte ne suit la ville que si elle est en Algérie (sinon vue nationale). */
 const inDZ = (c?: { lat: number; lon: number }) => !!c && c.lat > 18.9 && c.lat < 37.3 && c.lon > -8.8 && c.lon < 12;
 const DZ_BOUNDS: L.LatLngBoundsExpression = [[19, -8.7], [37.2, 12]];
@@ -91,16 +85,12 @@ const set = (k: string, v: string) => Preferences.set({ key: k, value: v });
 
 async function load() {
   const raw = await get('cities');
-  cities = raw ? JSON.parse(raw) : DEFAULTS.slice();
+  cities = raw ? JSON.parse(raw) : []; // première ouverture : aucune ville imposée, carte de l'Algérie
   current = Number(await get('current')) || 0;
   const n = await get('notif_on');
   notifOn = n ? n !== '0' : NATIVE;
   const l = (await get('lang')) as Lang | null;
   setLang(l ?? (navigator.language?.startsWith('ar') ? 'ar' : 'fr'));
-  if (!(await get('seed_v2'))) {
-    if (!cities.some((c) => c.name === 'Beni Zikki')) cities.splice(1, 0, DEFAULTS[1]);
-    await set('seed_v2', '1');
-  }
   if (!(await get('device_key'))) await set('device_key', crypto.randomUUID());
   if (current >= cities.length) current = 0;
   // La position est toujours le premier lieu, et l'appli s'ouvre dessus
@@ -457,6 +447,7 @@ async function pushSync(ask: boolean) {
 }
 async function doPushSync(ask: boolean) {
   if (!notifOn) return;
+  if (!alertZones().length && !(await get('push_id'))) return; // aucun lieu : rien à surveiller, on ne demande pas encore l'autorisation
   try {
     let body: Record<string, unknown>;
     if (NATIVE) {
@@ -715,6 +706,7 @@ function showTab(name: string) {
   }
   if (name === 'sea') { const c = cities[current]; renderSea(api, c ? { lat: c.lat, lon: c.lon } : undefined).catch((e) => toast(String(e.message ?? e))); }
   if (name === 'more') { renderPasses(); const c = cities[current]; if (c) renderScores(c); }
+  if (name === 'weather' && !cities.length) refresh();
   window.scrollTo(0, 0);
 }
 
@@ -722,7 +714,14 @@ async function refresh() {
   lastRefresh = Date.now();
   renderCities();
   const c = cities[current];
-  if (!c) { $('now').innerHTML = `<div class="loading">${t('add_hint')}</div>`; return; }
+  document.body.classList.toggle('nocity', !c);
+  if (!c) {
+    last = null; $('alerts').innerHTML = '';
+    if (!geoBusy) $('w-geo').textContent = t('w_geo');
+    welcomeAlerts(api);
+    if (tab === 'weather') showWelcome({ api, icon: (code) => icoAt({ code, time: dzNow() }), pick: (p) => { tick(); addCity(p); } });
+    return;
+  }
   const key = `fc:${c.lat.toFixed(2)},${c.lon.toFixed(2)}`;
   const cached = await get(key);
   if (cached) { try { const f = freshen(JSON.parse(cached)); const a = ageText(f.generated); staleNote = a.m > 90 ? t('data_from', { d: a.d }) : ''; render(c, f); } catch { /* cache invalide */ } }
@@ -743,6 +742,16 @@ async function refresh() {
 }
 
 // ---------- Interactions ----------
+let geoBusy = false;
+$('w-geo').addEventListener('click', async () => {
+  if (geoBusy) return;
+  geoBusy = true; tick(); $('w-geo').textContent = t('w_geo_wait');
+  const g = await locate(true);
+  geoBusy = false; $('w-geo').textContent = t('w_geo');
+  if (!g) toast(t('w_geo_no'));
+});
+$('w-search').addEventListener('click', () => $('btn-search').click());
+$('walert').addEventListener('click', () => { tick(); showTab('vig'); });
 $('cities').addEventListener('click', async (e) => {
   const el = e.target as HTMLElement;
   if (el.dataset.del) {
@@ -900,7 +909,7 @@ onSwipe($('now'), async (d) => {
 });
 pullToRefresh(async () => {
   await refresh();
-  if (tab === 'vig') { const c = cities[current]; await renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined).catch(() => {}); }
+  if (tab === 'vig') { const c = cities[current]; await renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined, last?.official ?? []).catch(() => {}); }
 });
 
 let lastRefresh = 0;

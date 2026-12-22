@@ -24,6 +24,14 @@
 
   <!-- Onglet Météo -->
   <main id="tab-weather" class="tab">
+    <section id="welcome">
+      <h2 class="wtitle" data-i18n="w_title">La météo en Algérie maintenant</h2>
+      <button id="walert" hidden></button>
+      <div id="wmap"></div>
+      <p class="muted small wtip" data-i18n="w_tip">Touchez une ville, ou choisissez la vôtre :</p>
+      <button id="w-geo" class="wide"></button>
+      <button id="w-search" class="wide ghost" data-i18n="w_search">🔍 Chercher une ville</button>
+    </section>
     <div id="alerts"></div>
     <section class="card now" id="now"><div class="loading" data-i18n="loading">Chargement…</div></section>
     <section class="card"><h2 data-i18n="hours48">48 prochaines heures</h2><div id="hourly" class="hourly"></div></section>
