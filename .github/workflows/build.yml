@@ -13,7 +13,7 @@ permissions:
 
 env:
   GCP_NUMBER: ''
-  GCP_ACCOUNT: play-publisher@dz-meteo-amn.iam.gserviceaccount.com
+  GCP_ACCOUNT: dz-meteo-publisher@firely-517310.iam.gserviceaccount.com
 
 jobs:
   test:

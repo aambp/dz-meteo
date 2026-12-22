@@ -2,8 +2,8 @@
 # À lancer une seule fois dans Google Cloud Shell, avec le compte propriétaire de la Play Console.
 # Autorise GitHub (dépôt aambp/dz-meteo, branche main uniquement) à envoyer des versions sur Google Play, sans clé à stocker.
 set -e
-P=${1:-dz-meteo-amn}; SA=play-publisher; REPO=aambp/dz-meteo
-gcloud projects describe $P >/dev/null 2>&1 || gcloud projects create $P --name="DZ Meteo"
+P=${1:-firely-517310}; SA=dz-meteo-publisher; REPO=aambp/dz-meteo
+gcloud projects describe $P >/dev/null
 gcloud config set project $P -q
 gcloud services enable androidpublisher.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
 E=$SA@$P.iam.gserviceaccount.com
