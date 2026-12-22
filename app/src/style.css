@@ -17,9 +17,9 @@ body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; 
 .chip.on { background: var(--teal); border-color: transparent; box-shadow: 0 4px 14px rgba(42, 163, 156, .45); }
 .chip .pin { font-style: normal; font-size: 13px; }
 .chip .x { display: none; margin-inline-start: 2px; width: 18px; height: 18px; border-radius: 50%; background: rgba(0,0,0,.18); font-size: 13px; line-height: 18px; text-align: center; }
-.chip.on .x { display: inline-block; animation: pop .2s ease both; }
+.chip.on .x { display: inline-block; animation: chipPop .2s ease both; }
 .chip.bye { opacity: 0; transform: scale(.85); }
-@keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes chipPop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .now.swap { animation: swap .28s ease both; }
 @keyframes swap { from { opacity: .35; transform: scale(.985); } to { opacity: 1; transform: none; } }
 .card { background: color-mix(in srgb, var(--card) 85%, transparent); margin: 10px 12px; border-radius: 18px; padding: 14px; }
@@ -258,3 +258,5 @@ dialog.sheet[open] { display: flex; animation: sheetUp .25s ease both; }
 .dx { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
 .dx .hi-w { background: #ffd84d; color: #1b1b1b; border-radius: 8px; padding: 0 7px; font-weight: 600; } .dx .hi-r { color: var(--wet); font-weight: 600; }
 .dn { white-space: nowrap; font-size: 15px; }
+.slogan { font-size: 15px; opacity: .85; margin-top: -8px; }
+.brand small { display: block; font-size: 11px; font-weight: 500; opacity: .75; line-height: 1.2; }
