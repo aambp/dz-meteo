@@ -86,7 +86,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 21 }
+        with: { distribution: temurin, java-version: 21, cache: gradle, cache-dependency-path: 'app/android/**/*.gradle*' }
       - name: Clé d'envoi
         id: key
         env:
@@ -109,7 +109,11 @@ jobs:
           echo "VERSION_CODE=${{ github.run_number }}" >> $GITHUB_ENV
           echo "VERSION_NAME=$(node -p "require('./app/package.json').version")" >> $GITHUB_ENV
       - if: steps.key.outputs.ok == 'true'
-        run: chmod +x gradlew && ./gradlew bundleRelease --no-daemon
+        # Maven Central limite parfois le débit (429) : jusqu'à 3 essais
+        run: |
+          chmod +x gradlew
+          for i in 1 2 3; do ./gradlew bundleRelease --no-daemon && exit 0; echo "Essai $i échoué, nouvel essai dans 60 s"; sleep 60; done
+          exit 1
         working-directory: app/android
         env:
           UPLOAD_KEYSTORE: ${{ runner.temp }}/upload.jks
