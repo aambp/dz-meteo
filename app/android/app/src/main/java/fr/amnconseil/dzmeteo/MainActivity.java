@@ -2,6 +2,7 @@ package fr.amnconseil.dzmeteo;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
 
@@ -11,6 +12,8 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
@@ -22,6 +25,16 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         AlertWorker.schedule(this);
         fitKeyboard();
+        darkBars();
+        if (getBridge() != null) getBridge().getWebView().getSettings().setSupportZoom(false);
+    }
+
+    /** Barres du haut et du bas aux couleurs de l'appli, avec l'heure et les icônes en clair (fond blanc sinon en thème clair). */
+    private void darkBars() {
+        getWindow().setBackgroundDrawable(new ColorDrawable(0xFF0F1A33));
+        WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        c.setAppearanceLightStatusBars(false);
+        if (Build.VERSION.SDK_INT >= 35) c.setAppearanceLightNavigationBars(false);
     }
 
     /** Android 15+ (bord à bord) : Capacitor ignore le clavier dans ses marges, qui recouvrait alors la page. */

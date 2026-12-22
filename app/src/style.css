@@ -284,3 +284,12 @@ dialog.sheet[open] { display: flex; animation: sheetUp .25s ease both; }
 .wcity { width: 58px; text-align: center; line-height: 1.15; cursor: pointer; text-shadow: 0 1px 3px #000; }
 .wcity b { display: block; font-size: 14px; color: #fff; white-space: nowrap; } .wcity span { display: block; font-size: 10px; color: #cfe0ff; white-space: nowrap; margin: 0 -10px; }
 .wtip { margin: 10px 4px 6px; } #welcome .wide { width: 100%; margin: 4px 0; } #welcome .ghost { background: var(--card); }
+
+/* L'interface ne se zoome pas (la carte gère son propre zoom) */
+html, body { touch-action: pan-x pan-y; }
+/* Alertes : une ligne repliée, liste au toucher */
+.asum { display: flex; align-items: center; gap: 10px; }
+.ast { flex: 1; min-width: 0; } .asn { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.achev { font-size: 18px; transition: transform .25s ease; } .asum[aria-expanded=true] .achev { transform: rotate(180deg); }
+.alist { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .28s ease, visibility .28s; }
+.alist > div { overflow: hidden; min-height: 0; } .asum[aria-expanded=true] + .alist { grid-template-rows: 1fr; visibility: visible; }

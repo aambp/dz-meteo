@@ -258,6 +258,7 @@ function rainSpan(d: Day) {
   return `${d.rmin < 0.1 ? '0' : f(d.rmin)}–${f(d.rmax)} mm`;
 }
 
+let alertsOpen = ''; // lieu dont la liste d'alertes est dépliée
 function render(c: City, f: Forecast) {
   last = f;
   SUN = Object.fromEntries((f.sun ?? []).map((s) => [s.date, s]));
@@ -266,9 +267,21 @@ function render(c: City, f: Forecast) {
   // Officiel d'abord ; notre calcul ne répète pas un phénomène déjà annoncé par Météo Algérie sur la même période
   const off = officialNow(f);
   const own = (f.alerts ?? []).filter((a) => !off.some((o) => o.type === a.type && a.start <= o.end && ((a as any).end ?? a.start) >= o.start));
-  $('alerts').innerHTML = off.map((a, i) => `
-    <button class="alert lvl-${a.level} offb" data-off="${i}"><b>${esc(officialTitle(a))}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${officialWhen(a)}</div><div class="obd">🏛️ ${t('o_by')} ›</div></button>`).join('') + own.map((a) => `
-    <div class="alert lvl-${a.level}"><b>${t(('a_' + a.type) as any)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${esc(alertText(a))}</div></div>`).join('');
+  const cards = off.map((a, i) => `
+    <button class="alert lvl-${a.level} offb" data-off="${i}"><b>${esc(officialTitle(a))}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${officialWhen(a)}</div><div class="obd">🏛️ ${t('o_by')} ›</div></button>`).concat(own.map((a) => `
+    <div class="alert lvl-${a.level}"><b>${t(('a_' + a.type) as any)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${esc(alertText(a))}</div></div>`));
+  // Plusieurs alertes : une seule ligne, à la couleur de la plus grave ; un toucher déplie la liste
+  const key = `${c.lat},${c.lon}`;
+  if (alertsOpen !== key) alertsOpen = '';
+  if (cards.length < 2) $('alerts').innerHTML = cards.join('');
+  else {
+    const levels = [...off, ...own].map((a) => a.level as string);
+    const top = ['rouge', 'orange', 'jaune'].find((l) => levels.includes(l)) ?? 'jaune';
+    const names = [...new Set([...off.map((a) => officialTitle(a)), ...own.map((a) => t(('a_' + a.type) as any))])].join(' · ');
+    $('alerts').innerHTML = `
+      <button class="alert lvl-${top} offb asum" data-sum="${key}" aria-expanded="${!!alertsOpen}" aria-controls="alist"><span class="ast"><b>⚠️ ${t('n_alerts', { n: cards.length })}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + top) as any)}</span><span class="small asn">${esc(names)}</span></span><span class="achev">▾</span></button>
+      <div id="alist" class="alist"><div>${cards.join('')}</div></div>`;
+  }
   const prevT = (document.getElementById('nowtemp') as HTMLElement | null)?.dataset.v;
   const kind = skyKind(n.code, night(n.time), f.air?.dust ?? 0);
   setSky(kind);
@@ -890,6 +903,8 @@ async function openLink(href: string | undefined | null) {
 if (NATIVE) App.addListener('appUrlOpen', (e) => { openLink(e.url); });
 
 $('alerts').addEventListener('click', (e) => {
+  const sum = (e.target as HTMLElement).closest<HTMLElement>('[data-sum]');
+  if (sum) { tick(); alertsOpen = alertsOpen ? '' : sum.dataset.sum!; sum.setAttribute('aria-expanded', String(!!alertsOpen)); return; }
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-off]');
   const a = b && last && officialNow(last)[+b.dataset.off!];
   if (a) { tick(); openOfficial(a); }
