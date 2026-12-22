@@ -136,20 +136,44 @@ export async function climate(lat: number, lon: number) {
 // ---------- Assistant (Workers AI) ----------
 export async function ask(env: Env, q: string, lang: string, f: any, place: string) {
   if (!env.AI) throw new Error('assistant indisponible');
+  // Heure d'Algérie (UTC+1) ; jours nommés et temps en toutes lettres : le modèle se trompe moins qu'avec des codes
+  const now = new Date(Date.now() + 3600e3).toISOString().slice(0, 16), today = now.slice(0, 10);
+  const day = (iso: string) => { const n = Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(today)) / 864e5); const w = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][new Date(iso.slice(0, 10)).getUTCDay()]; return n === 0 ? `aujourd'hui (${w})` : n === 1 ? `demain (${w})` : w; };
+  const official = (f.official ?? []).filter((a: any) => a.end > now);
   const compact = {
-    lieu: place, altitude: f.location?.elevation,
-    maintenant: { t: f.current?.temp, ressenti: f.current?.feels, code_wmo: f.current?.code, pluie_pct: f.current?.prob, vent: f.current?.wind, rafales: f.current?.gust },
-    jours: (f.daily ?? []).map((d: any) => ({ date: d.date, min: d.tmin, max: d.tmax, pluie_mm: d.precip, pluie_pct: d.prob, code_wmo: d.code, rafales: d.gust, confiance: d.confidence })),
-    alertes: (f.alerts ?? []).map((a: any) => ({ type: a.type, niveau: a.level, debut: a.start, valeur: a.value })),
+    alertes_officielles_meteo_algerie: official.map((a: any) => ({ phenomene: a.event?.fr || a.type, vigilance: a.level, de: `${day(a.start)} ${a.start.slice(11, 13)}h`, a: `${day(a.end)} ${a.end.slice(11, 13)}h` })),
+    heure_actuelle: now.slice(11), lieu: place, altitude: f.location?.elevation,
+    maintenant: { t: f.current?.temp, ressenti: f.current?.feels, temps: skyWord(f.current?.code), pluie_pct: f.current?.prob, vent: f.current?.wind, rafales: f.current?.gust },
+    jours: (f.daily ?? []).map((d: any) => ({ jour: day(d.date), min: d.tmin, max: d.tmax, pluie_mm: d.precip, pluie_pct: d.prob, temps_dominant: skyWord(d.code), neige_cm: d.snow, rafales: d.gust, confiance: d.confidence })),
+    alertes_calculees: (f.alerts ?? []).map((a: any) => ({ type: a.type, niveau: a.level, debut: `${day(a.start)} ${a.start.slice(11, 13)}h`, valeur: a.value })),
     pluie_3h: f.nowcast,
   };
   const langue = lang === 'ar' ? 'arabe' : lang === 'kab' ? 'kabyle (tamazight, écriture latine)' : 'français';
-  const sys = `Tu t'appelles Izem (« lion » en kabyle) et tu es l'assistant météo de l'appli DZ Météo (Algérie). Vouvoie l'utilisateur, ton chaleureux mais direct, sans te présenter à chaque réponse. Réponds en ${langue}, en 2 à 4 phrases courtes, uniquement à partir des données JSON fournies (prévisions multi-modèles). Les codes WMO : 0 clair, 1-3 nuages, 45-48 brouillard, 51-67 pluie, 71-77 neige, 80-82 averses, 95-99 orage. Si la question sort de la météo ou si les données ne permettent pas de répondre, dis-le simplement. Pour la sécurité (montagne, mer, route), mentionne les alertes en cours. N'invente aucun chiffre.`;
+  const sys = `Tu t'appelles Izem (« lion » en kabyle) et tu es l'assistant météo de l'appli DZ Météo (Algérie). Vouvoie l'utilisateur, ton chaleureux mais direct, sans te présenter à chaque réponse. Réponds en ${langue}, en 2 à 4 phrases courtes, uniquement à partir des données JSON fournies (prévisions multi-modèles). Les alertes officielles de Météo Algérie priment toujours sur les prévisions : si une alerte porte sur le phénomène et la période demandés, commence par elle et ne dis jamais que ce phénomène est peu probable. Le temps dominant d'une journée n'exclut pas les autres phénomènes. Ne cite jamais de code, de nom de champ ni de JSON. Si la question sort de la météo ou si les données ne permettent pas de répondre, dis-le simplement. Pour la sécurité (montagne, mer, route), mentionne les alertes en cours. N'invente aucun chiffre.`;
   const r: any = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast' as any, {
     messages: [{ role: 'system', content: sys }, { role: 'user', content: `Données : ${JSON.stringify(compact)}\n\nQuestion : ${q.slice(0, 300)}` }],
     max_tokens: 300,
   });
-  return { answer: String(r?.response ?? '').trim() };
+  const answer = String(r?.response ?? '').trim();
+  return { answer: answer + officialNote(lang, official, day) };
+}
+
+const skyWord = (c?: number) => c === undefined || c === null ? undefined : c === 0 ? 'ciel clair' : c <= 3 ? 'nuages' : c <= 48 ? 'brouillard' : c <= 57 ? 'bruine' : c <= 67 ? 'pluie' : c <= 77 ? 'neige' : c <= 82 ? 'averses' : c <= 86 ? 'averses de neige' : 'orage';
+
+/** Garde-fou : les vigilances orange et rouges officielles figurent toujours dans la réponse, même si le modèle les oublie. */
+export function officialNote(lang: string, official: any[], day: (iso: string) => string) {
+  const top = official.filter((a) => a.level !== 'jaune');
+  if (!top.length) return '';
+  const ar = lang === 'ar', by = new Map<string, { a: any; end: string }>();
+  for (const a of top) {
+    const k = `${a.level}|${(ar ? a.event?.ar : a.event?.fr) || a.type}`, o = by.get(k);
+    if (!o || a.end > o.end) by.set(k, { a, end: a.end });
+  }
+  const lv: Record<string, [string, string]> = { orange: ['orange', 'برتقالي'], rouge: ['rouge', 'أحمر'] };
+  const lines = [...by].map(([k, o]) => ar
+    ? `⚠️ تنبيه رسمي (${lv[o.a.level][1]}): ${k.split('|')[1]} إلى غاية ${o.end.slice(8, 10)}/${o.end.slice(5, 7)} ${o.end.slice(11, 16)}`
+    : `⚠️ Vigilance ${lv[o.a.level][0]} officielle : ${k.split('|')[1]}, jusqu'à ${day(o.end).replace(/ \(.*\)/, '')} ${+o.end.slice(11, 13)}h`);
+  return '\n\n' + lines.join('\n');
 }
 
 // ---------- Résumé quotidien ----------
@@ -157,7 +181,7 @@ export function summaryText(lang: string, place: string, f: any, evening: boolea
   const d = evening ? f.daily?.[1] : f.daily?.[0];
   if (!d) return null;
   const rainH = (f.hourly ?? []).filter((h: any) => h.time.startsWith(d.date) && h.prob >= 50).map((h: any) => +h.time.slice(11, 13));
-  const al = (f.alerts ?? []).filter((a: any) => a.start.slice(0, 10) <= d.date && a.end.slice(0, 10) >= d.date);
+  const al = ((f.official?.length ? f.official : f.alerts) ?? []).filter((a: any) => a.start.slice(0, 10) <= d.date && a.end.slice(0, 10) >= d.date);
   if (lang === 'ar') {
     return { title: `${evening ? 'غداً' : 'اليوم'} في ${place}: ${d.tmin}° ← ${d.tmax}°`, body: `${rainH.length ? `أمطار حوالي ${rainH[0]}:00` : 'لا أمطار متوقعة'}${al.length ? ` · ⚠ ${al.length} تنبيه` : ''}` };
   }
