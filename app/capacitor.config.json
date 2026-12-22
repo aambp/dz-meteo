@@ -2,5 +2,8 @@
   "appId": "fr.amnconseil.dzmeteo",
   "appName": "DZ Météo",
   "webDir": "dist",
-  "android": { "backgroundColor": "#0f1a33" }
+  "android": {
+    "backgroundColor": "#0f1a33",
+    "adjustMarginsForEdgeToEdge": "auto"
+  }
 }
