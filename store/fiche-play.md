@@ -1,11 +1,11 @@
 # Fiche Google Play — DZ Météo
 
-**Nom** : DZ Météo
+**Nom** : DZ Météo : Météo en Algérie
 **Catégorie** : Météo · **Contact** : contact@amn-conseil.fr
 **Confidentialité** : https://meteo.amn-conseil.fr/confidentialite.html
 
 ## FR
-**Description courte (80)** : Météo précise pour toute l'Algérie : 7 modèles, alertes neige, vent, sable.
+**Description courte (80)** : La météo fiable sur 7 jours en Algérie : prévisions, alertes, radar et mer
 
 **Description longue** :
 DZ Météo combine 7 modèles météo mondiaux (ECMWF, ICON, GFS, ARPEGE, UKMO, GEM, JMA) et les pondère chaque heure selon leur précision réelle, mesurée sur les stations des aéroports algériens.
