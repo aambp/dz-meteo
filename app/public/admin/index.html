@@ -78,7 +78,7 @@
       const c = d.counts, now = d.now;
       const cronStep = (n) => d.cron.find((x) => x.step === n);
       const cronCell = (n, label) => { const s = cronStep(n); if (!s) return `<tr><td>${label}</td><td class="warn">jamais (24 h)</td><td></td></tr>`;
-        const late = now - s.ts > 3900; return `<tr><td>${label}</td><td class="${late ? 'bad' : 'ok'}">il y a ${ago(s.ts, now)}</td><td class="muted">${Math.round(s.ms / 1000)} s · ${s.n} passages</td></tr>`; };
+        const late = now - s.ts > (n === 'vigilance' ? 11700 : 3900); return `<tr><td>${label}</td><td class="${late ? 'bad' : 'ok'}">il y a ${ago(s.ts, now)}</td><td class="muted">${Math.round(s.ms / 1000)} s · ${s.n} passages</td></tr>`; };
       const notifRow = (k, label) => { const r = d.notifs.find((x) => x.k === k) || { n: 0, ok: 0 }; return `<tr><td>${label}</td><td>${r.n}</td><td class="${r.n && r.ok < r.n ? 'warn' : 'ok'}">${r.ok}/${r.n}</td></tr>`; };
       const vig = Object.fromEntries(d.vigilance.map((v) => [v.k, v.n]));
       const h = await fetch('/admin/api/health', { credentials: 'include' }).then((r) => r.json()).catch(() => null);

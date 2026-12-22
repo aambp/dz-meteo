@@ -378,9 +378,10 @@ export default {
         return;
       }
       await step('verification', () => verify(env));
-      await step('vigilance', () => computeVigilance(env));
       await step('alertes', () => runAlerts(env, (lat, lon) => alertsAt(env, lat, lon)));
       await step('resumes', () => runSummaries(env, (lat, lon) => forecast(env, lat, lon), summaryText));
+      // En dernier et toutes les 3 h : 58 wilayas x 7 modèles, c'est l'essentiel du quota Open-Meteo (modèles renouvelés toutes les 6 h)
+      if (new Date(c.scheduledTime).getUTCHours() % 3 === 0) await step('vigilance', () => computeVigilance(env));
       await step('surveillance', async () => { const p = await healthCheck(env, errors); return { problems: p.map((x) => x.key), ...(await notifyAdmins(env, p)) }; });
       await env.DB.prepare('DELETE FROM cron_log WHERE ts < ?').bind(Math.floor(Date.now() / 1000) - 7 * 86400).run();
       await env.DB.prepare('DELETE FROM notif_log WHERE ts < ?').bind(Math.floor(Date.now() / 1000) - 90 * 86400).run();
