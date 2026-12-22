@@ -19,11 +19,14 @@ import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private StoreUpdate update;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(WidgetBridgePlugin.class);
         super.onCreate(savedInstanceState);
         AlertWorker.schedule(this);
+        update = new StoreUpdate(this);
         fitKeyboard();
         darkBars();
         if (getBridge() != null) getBridge().getWebView().getSettings().setSupportZoom(false);
@@ -48,6 +51,24 @@ public class MainActivity extends BridgeActivity {
             v.setLayoutParams(lp);
             return WindowInsetsCompat.CONSUMED;
         });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (update != null) update.check();
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        if (update != null) update.onStop();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (update != null) update.onDestroy();
+        super.onDestroy();
     }
 
     @Override

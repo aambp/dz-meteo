@@ -5,4 +5,5 @@
     <string name="package_name">fr.amnconseil.dzmeteo</string>
     <string name="rain_widget">Pluie dans les 3 heures</string>
     <string name="custom_url_scheme">fr.amnconseil.dzmeteo</string>
+    <string name="update_ready">Mise à jour prête : elle s\'installera quand vous quitterez l\'application.</string>
 </resources>
