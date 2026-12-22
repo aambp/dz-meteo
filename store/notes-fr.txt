@@ -1,1 +1,2 @@
-• Les mises à jour sont proposées directement dans l'application et s'installent quand vous la quittez
+• Voici Izem, votre nouvel assistant météo : un robot-lion à qui poser toutes vos questions
+• Alertes regroupées sur une seule ligne, à déplier d'un toucher

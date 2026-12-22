@@ -89,12 +89,14 @@ async function askQ() {
   inp.value = '';
   document.getElementById('ask-sugg')!.innerHTML = '';
   out.insertAdjacentHTML('beforeend', `<div class="bub me">${esc(q)}</div><div class="bub bot wait"><i></i><i></i><i></i></div>`);
-  const w = out.lastElementChild as HTMLElement;
+  const w = out.lastElementChild as HTMLElement, dlg = document.getElementById('askdlg')!;
+  dlg.classList.add('think'); // Izem réfléchit : la crinière tourne, les yeux bougent
   out.scrollTop = out.scrollHeight;
   try {
     const r = await ctx.api<{ answer: string }>('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, lat: c.lat, lon: c.lon, lang: getLang(), place: c.name }) });
     w.classList.remove('wait'); w.textContent = r.answer;
   } catch (e) { w.classList.remove('wait'); w.classList.add('err'); w.textContent = String((e as Error).message); }
+  dlg.classList.remove('think');
   out.scrollTop = out.scrollHeight;
 }
 
