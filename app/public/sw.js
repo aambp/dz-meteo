@@ -1,5 +1,5 @@
 // Service worker : appli disponible hors ligne, dernières prévisions en cache
-const CACHE = 'dzm-v20';
+const CACHE = 'dzm-v21';
 const API_CACHE = 'dzm-api';
 const SHELL = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
 

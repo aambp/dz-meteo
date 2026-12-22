@@ -253,6 +253,8 @@ function nowcastLine(n: Forecast['nowcast']) {
   return t('now_dry');
 }
 
+/** Alertes officielles encore valables, la plus grave en premier. */
+const officialNow = (f: Forecast) => { const R = { rouge: 0, orange: 1, jaune: 2 }; return (f.official ?? []).filter(isLive).sort((a, b) => R[a.level] - R[b.level] || a.onset.localeCompare(b.onset)); };
 /** Pluie du jour : fourchette entre les modèles (« 2–8 mm »), ou cumul seul si les modèles sont d'accord. */
 function rainSpan(d: Day) {
   const f = (x: number) => (x < 1 ? x.toFixed(1) : String(Math.round(x)));
@@ -266,7 +268,7 @@ function render(c: City, f: Forecast) {
   const n = f.current, d0 = f.daily[0];
   const conf = d0?.confidence ?? 'moyenne';
   // Officiel d'abord ; notre calcul ne répète pas un phénomène déjà annoncé par Météo Algérie sur la même période
-  const off = (f.official ?? []).filter(isLive);
+  const off = officialNow(f);
   const own = (f.alerts ?? []).filter((a) => !off.some((o) => o.type === a.type && a.start <= o.end && ((a as any).end ?? a.start) >= o.start));
   $('alerts').innerHTML = off.map((a, i) => `
     <button class="alert lvl-${a.level} offb" data-off="${i}"><b>${esc(officialTitle(a))}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${officialWhen(a)}</div><div class="obd">🏛️ ${t('o_by')} ›</div></button>`).join('') + own.map((a) => `
@@ -305,7 +307,7 @@ function render(c: City, f: Forecast) {
       <span class="tx">${deg(d.tmax)}</span>
       <span class="dot conf-${d.confidence}"></span>
       <span class="dx">
-        ${(d.rmax ?? d.precip) >= 0.1 ? `<span class="${(d.rmax ?? d.precip) >= 10 ? 'hi-r' : ''}">💧 ${rainSpan(d)}</span>` : ''}
+        ${(d.rmax ?? d.precip) >= 0.5 ? `<span class="${(d.rmax ?? d.precip) >= 10 ? 'hi-r' : ''}">💧 ${rainSpan(d)}</span>` : ''}
         ${d.gust !== null ? `<span class="${d.gust >= 60 ? 'hi-w' : ''}">💨 ${d.gust} km/h</span>` : ''}
         ${d.sunH !== null && d.sunH !== undefined ? `<span>☀️ ${d.sunH} h</span>` : ''}
       </span>
@@ -874,7 +876,7 @@ if (NATIVE) App.addListener('appUrlOpen', (e) => { openLink(e.url); });
 
 $('alerts').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-off]');
-  const a = b && (last?.official ?? []).filter(isLive)[+b.dataset.off!];
+  const a = b && last && officialNow(last)[+b.dataset.off!];
   if (a) { tick(); openOfficial(a); }
 });
 $('now').addEventListener('click', async (e) => {
