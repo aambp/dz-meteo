@@ -32,7 +32,7 @@ function texts(a: { type: string; level: string; start: string; end: string; val
   return { title: `${name} · ${place}`, body: `${w.from} ${day(a.start)} ${w.to} ${day(a.end)} · ${lvl}${val}` };
 }
 
-type Target = { device_id: string; kind: string; endpoint: string; p256dh: string | null; auth: string | null; lang: string };
+type Target = { device_id: string; kind: string; endpoint: string; p256dh: string | null; auth: string | null; lang: string; sea?: number };
 async function deliver(env: Env, keys: VapidKeys, t: Target, title: string, body: string, tag: string, urgent: boolean) {
   try {
     if (t.kind === 'fcm') {
@@ -68,6 +68,7 @@ interface RegisterIn {
   zones: ZoneIn[];
   lang?: string;
   summary?: { hour: number; evening: boolean };
+  sea?: boolean;
 }
 
 /** Enregistre ou met à jour un appareil et remplace ses zones. Renvoie son identifiant. */
@@ -81,10 +82,10 @@ export async function register(env: Env, body: RegisterIn) {
   const existing = await env.DB.prepare('SELECT id FROM device WHERE endpoint = ? OR id = ?').bind(endpoint, body.id ?? '').first<{ id: string }>();
   const id = existing?.id ?? crypto.randomUUID();
   const stmts = [
-    env.DB.prepare(`INSERT INTO device (id, kind, endpoint, p256dh, auth, created, last_seen, lang, summary_hour, evening) VALUES (?,?,?,?,?,?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, last_seen = excluded.last_seen, lang = excluded.lang, summary_hour = excluded.summary_hour, evening = excluded.evening`)
+    env.DB.prepare(`INSERT INTO device (id, kind, endpoint, p256dh, auth, created, last_seen, lang, summary_hour, evening, sea) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, last_seen = excluded.last_seen, lang = excluded.lang, summary_hour = excluded.summary_hour, evening = excluded.evening, sea = excluded.sea`)
       .bind(id, body.kind, endpoint, body.subscription?.keys.p256dh ?? null, body.subscription?.keys.auth ?? null, now, now, LANGS.includes(body.lang ?? '') ? body.lang : 'fr',
-        Number.isInteger(body.summary?.hour) && body.summary!.hour >= 0 && body.summary!.hour <= 23 ? body.summary!.hour : -1, body.summary?.evening ? 1 : 0),
+        Number.isInteger(body.summary?.hour) && body.summary!.hour >= 0 && body.summary!.hour <= 23 ? body.summary!.hour : -1, body.summary?.evening ? 1 : 0, body.sea ? 1 : 0),
     env.DB.prepare('DELETE FROM zone WHERE device_id = ?').bind(id),
     ...zones.map((z) => {
       const lat = round1km(z.lat), lon = round1km(z.lon);
@@ -123,12 +124,13 @@ export async function runAlerts(env: Env, alertsFor: AlertsFor) {
     const alerts = await alertsFor(c.lat, c.lon).catch(() => [] as Alert[]);
     if (!alerts.length) continue;
     const { results: targets } = await env.DB.prepare(
-      `SELECT z.device_id, z.name, d.kind, d.endpoint, d.p256dh, d.auth, d.lang
+      `SELECT z.device_id, z.name, d.kind, d.endpoint, d.p256dh, d.auth, d.lang, d.sea
        FROM zone z JOIN device d ON d.id = z.device_id WHERE z.gh5 = ?`).bind(c.gh5).all<Target & { name: string }>();
     for (const t of targets) {
       const e = per.get(t.device_id) ?? { t, alerts: new Map() };
       per.set(t.device_id, e);
       for (const a of alerts) {
+        if (a.type === ('mer' as string) && !t.sea) continue; // mer forte : seulement si l'utilisateur l'a demandé (pêche, plage)
         const k = `${a.type}-${a.start.slice(0, 10)}`;
         const cur = e.alerts.get(k);
         const rank = (l: string) => ['jaune', 'orange', 'rouge'].indexOf(l);

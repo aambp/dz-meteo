@@ -73,3 +73,4 @@ CREATE TABLE IF NOT EXISTS admin_watch (endpoint TEXT PRIMARY KEY, p256dh TEXT, 
 -- État des cols signalé par les usagers
 CREATE TABLE IF NOT EXISTS pass_report (id INTEGER PRIMARY KEY AUTOINCREMENT, pass TEXT NOT NULL, state TEXT NOT NULL, device TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS pass_report_ts ON pass_report (ts);
+ALTER TABLE device ADD COLUMN sea INTEGER DEFAULT 0;

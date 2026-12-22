@@ -407,8 +407,11 @@ function renderZones() {
   $('zones').innerHTML = !notifOn ? `<p class="muted small">${t('zones_off')}</p>` :
     cities.map((c, i) => `
       <label class="zone"><input type="checkbox" data-z="${i}" ${c.gps ? 'checked disabled' : on.has(c.name) ? 'checked' : ''} ${!on.has(c.name) && full ? 'disabled' : ''}/>
-      ${c.gps ? '📍 ' : ''}${esc(c.name)}</label>`).join('') + `<p class="muted small">${t('zones_note')}</p>`;
+      ${c.gps ? '📍 ' : ''}${esc(c.name)}</label>`).join('') + `<p class="muted small">${t('zones_note')}</p>
+      <label class="zone"><input type="checkbox" id="sea-alerts" ${seaOn ? 'checked' : ''}/> ${esc(t('sea_alerts'))}</label><p class="muted small">${esc(t('sea_alerts_note'))}</p>`;
 }
+let seaOn = false;
+get('sea_alerts').then((v) => { seaOn = v === '1'; });
 
 let tokenP: Promise<string> | null = null;
 function fcmToken(): Promise<string> {
@@ -453,7 +456,7 @@ async function doPushSync(ask: boolean) {
       const j = sub.toJSON();
       body = { kind: 'web', subscription: { endpoint: j.endpoint, keys: j.keys } };
     }
-    const payload = JSON.stringify({ ...body, id: await get('push_id'), zones: alertZones(), lang: getLang(), summary: await summaryPrefs() });
+    const payload = JSON.stringify({ ...body, id: await get('push_id'), zones: alertZones(), lang: getLang(), summary: await summaryPrefs(), sea: seaOn });
     const sig = String(payload.length) + ':' + [...payload].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0);
     const day = new Date().toISOString().slice(0, 10);
     if (!ask && (await get('push_sig')) === `${sig}:${day}`) return; // inchangé aujourd'hui
@@ -799,6 +802,7 @@ $('btn-notif').addEventListener('click', async () => {
 });
 $('zones').addEventListener('change', async (e) => {
   const el = e.target as HTMLInputElement;
+  if (el.id === 'sea-alerts') { seaOn = el.checked; await set('sea_alerts', seaOn ? '1' : '0'); pushSync(false); return; }
   const c = cities[+el.dataset.z!];
   if (!c) return;
   c.alert = el.checked;
