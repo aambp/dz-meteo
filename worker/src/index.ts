@@ -267,6 +267,11 @@ export default {
         if (res.ok && !test) ctx.waitUntil(caches.default.put(key, res.clone()));
         return res;
       }
+      if (url.pathname === '/api/_essai-cache') {
+        const u = omUrl(35.5, 2.5, 4), st: (string | null)[] = [];
+        for (let i = 0; i < 3; i++) { const r = await fetch(u, { cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 1800, '300-599': -1 } } } as RequestInit); await r.text(); st.push(r.status + ' ' + r.headers.get('cf-cache-status') + ' age ' + r.headers.get('age')); }
+        return json(st, 200, 0);
+      }
       if (url.pathname === '/api/search') {
         const q = (url.searchParams.get('q') ?? '').trim();
         if (q.length < 2) return json({ results: [] });
