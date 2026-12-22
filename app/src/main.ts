@@ -480,6 +480,7 @@ let playing: number | undefined;
 function initMap() {
   if (map) { setTimeout(() => map!.invalidateSize(), 50); return; }
   map = L.map('map', { zoomControl: false, minZoom: 3, maxZoom: 10 }).fitBounds(DZ_BOUNDS);
+  map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>'); // sans drapeau
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxZoom: 16 }).addTo(map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
   overlay = L.layerGroup().addTo(map);
