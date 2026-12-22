@@ -22,11 +22,12 @@ export async function keep(env: Env, la: number, lo: number, om: OMResponse) {
 export async function rescue(env: Env, la: number, lo: number, cause: unknown): Promise<Source> {
   const o = await env.APK?.get(key(la, lo)).catch(() => null);
   const age = o ? Date.now() - o.uploaded.getTime() : Infinity;
-  const saved = async (): Promise<Source> => ({ om: await o!.json<OMResponse>(), mode: 'saved', at: o!.uploaded.toISOString() });
-  if (age < 6 * H) return saved();
-  try { return { om: await metNorway(la, lo), mode: 'backup', at: new Date().toISOString() }; }
+  const old = o ? await o.json<OMResponse>().catch(() => null) : null;
+  const saved = (): Source => ({ om: old!, mode: 'saved', at: o!.uploaded.toISOString() });
+  if (old && age < 6 * H) return saved();
+  try { return { om: await metNorway(la, lo, old?.elevation), mode: 'backup', at: new Date().toISOString() }; }
   catch (e) {
-    if (age < 48 * H) return saved();
+    if (old && age < 48 * H) return saved();
     throw new Error(`prévisions momentanément indisponibles (${String((cause as Error)?.message ?? cause).slice(0, 60)} ; secours : ${String((e as Error).message).slice(0, 60)})`);
   }
 }
@@ -37,8 +38,9 @@ type Met = { geometry: { coordinates: number[] }; properties: { timeseries: { ti
   next_6_hours?: { summary: { symbol_code: string }; details?: { precipitation_amount?: number } };
 } }[] } };
 
-async function metNorway(la: number, lo: number): Promise<OMResponse> {
-  const r = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${la.toFixed(2)}&lon=${lo.toFixed(2)}`, {
+/** `alt` : altitude déjà connue du lieu, pour corriger la température en montagne. */
+async function metNorway(la: number, lo: number, alt?: number): Promise<OMResponse> {
+  const r = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${la.toFixed(2)}&lon=${lo.toFixed(2)}${alt === undefined ? '' : `&altitude=${Math.round(alt)}`}`, {
     headers: { 'User-Agent': 'DZMeteo/1.0 https://meteo.amn-conseil.fr contact@amn-conseil.fr' },
     cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 3600, '300-599': -1 } }, signal: AbortSignal.timeout(12000),
   } as RequestInit);

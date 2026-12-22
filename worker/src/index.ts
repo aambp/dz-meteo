@@ -85,21 +85,20 @@ function rainRange(om: OMResponse, date: string) {
 }
 
 /** Prévision brute du lieu : Open-Meteo (7 modèles), sinon une source de secours. `store` : garder la réponse pour les pannes. */
-async function source(env: Env, la: number, lo: number, days: number, store = false, test = ''): Promise<Source> {
+async function source(env: Env, la: number, lo: number, days: number, store = false): Promise<Source> {
   try {
-    if (test) throw new Error('essai');
     const om = await getJson<OMResponse>(omUrl(la, lo, days));
     if (store) await keep(env, la, lo, om).catch(() => {});
     return { om, mode: 'normal', at: new Date().toISOString() };
-  } catch (e) { return rescue(test === 'met' ? { ...env, APK: undefined } : env, la, lo, e); }
+  } catch (e) { return rescue(env, la, lo, e); }
 }
 /** Avec une source unique, « part des modèles d'accord » n'a pas de sens : vigilance jaune au plus, sans pourcentage. */
 const singleSource = (al: Alert[]) => al.map((a) => ({ ...a, level: 'jaune' as const, prob: 0, message: a.message.replace(/ · \d+% des modèles/, ' · source de secours') }));
 
-async function forecast(env: Env, lat: number, lon: number, test = '') {
+async function forecast(env: Env, lat: number, lon: number) {
   // arrondi ~2 km pour mutualiser le cache
   const la = Math.round(lat * 50) / 50, lo = Math.round(lon * 50) / 50;
-  const [{ om, mode, at }, ref] = await Promise.all([source(env, la, lo, 8, true, test), weightsFor(env, la, lo)]);
+  const [{ om, mode, at }, ref] = await Promise.all([source(env, la, lo, 8, true), weightsFor(env, la, lo)]);
   const backup = mode === 'backup', station = backup ? null : ref.station, weights = backup ? { ecmwf_ifs025: 1 } : ref.weights;
   const hours = blendHourly(om, weights);
   const now = new Date(Date.now() + om.utc_offset_seconds * 1000).toISOString().slice(0, 13);
@@ -246,10 +245,9 @@ export default {
         // Cache de bord (10 min) par cellule de ~2 km : évite de refusionner 7 modèles à chaque appel
         const key = new Request(`${url.origin}${url.pathname}?_c=1&lat=${(Math.round(lat * 50) / 50).toFixed(2)}&lon=${(Math.round(lon * 50) / 50).toFixed(2)}`);
         const hit = await caches.default.match(key);
-        const test = url.searchParams.get('essai') ?? '';
-        if (hit && !test) return fresh(hit);
+        if (hit) return fresh(hit);
         const res = await (async () => {
-        const f = await forecast(env, lat, lon, test);
+        const f = await forecast(env, lat, lon);
         const ttl = f.mode === 'normal' ? 600 : 120; // en secours : on retente vite la source principale
         if (url.pathname === '/api/widget') {
           const d = f.daily[0];
@@ -264,13 +262,8 @@ export default {
         }
         return json(f, 200, ttl);
         })();
-        if (res.ok && !test) ctx.waitUntil(caches.default.put(key, res.clone()));
+        if (res.ok) ctx.waitUntil(caches.default.put(key, res.clone()));
         return res;
-      }
-      if (url.pathname === '/api/_essai-cache') {
-        const u = omUrl(35.5, 2.5, 4), st: (string | null)[] = [];
-        for (let i = 0; i < 3; i++) { const r = await fetch(u, { cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 1800, '300-599': -1 } } } as RequestInit); await r.text(); st.push(r.status + ' ' + r.headers.get('cf-cache-status') + ' age ' + r.headers.get('age')); }
-        return json(st, 200, 0);
       }
       if (url.pathname === '/api/search') {
         const q = (url.searchParams.get('q') ?? '').trim();
