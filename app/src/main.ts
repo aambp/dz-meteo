@@ -122,7 +122,7 @@ async function save() {
 
 // ---------- API ----------
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(`${API}${path}`, init);
+  const r = await fetch(`${API}${path}`, { cache: 'no-cache', ...init });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error ?? r.status);
   return j;

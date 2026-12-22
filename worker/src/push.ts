@@ -102,6 +102,7 @@ export async function unregister(env: Env, id: string) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM zone WHERE device_id = ?').bind(id),
     env.DB.prepare('DELETE FROM sent WHERE device_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM alert_state WHERE device_id = ?').bind(id),
     env.DB.prepare('DELETE FROM device WHERE id = ?').bind(id),
   ]);
 }

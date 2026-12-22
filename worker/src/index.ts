@@ -207,6 +207,14 @@ async function verify(env: Env) {
   return { statements: stmts.length, metars: metars.length };
 }
 
+/** Réponse sortie du cache de bord : la zone Cloudflare y impose « max-age=14400 » au navigateur ; on remet 2 min pour ne jamais figer une prévision 4 h. */
+function fresh(r: Response) {
+  const h = new Headers(r.headers);
+  h.set('Cache-Control', 'public, max-age=120');
+  for (const k of ['age', 'expires', 'cf-cache-status', 'last-modified', 'etag']) h.delete(k);
+  return new Response(r.body, { status: r.status, headers: h });
+}
+
 const HOURLY = '7 * * * *'; // doit rester identique à wrangler.toml
 
 // ---------- Routeur ----------
@@ -222,7 +230,7 @@ export default {
         // Cache de bord (10 min) par cellule de ~2 km : évite de refusionner 7 modèles à chaque appel
         const key = new Request(`${url.origin}${url.pathname}?_c=1&lat=${(Math.round(lat * 50) / 50).toFixed(2)}&lon=${(Math.round(lon * 50) / 50).toFixed(2)}`);
         const hit = await caches.default.match(key);
-        if (hit) return hit;
+        if (hit) return fresh(hit);
         const res = await (async () => {
         const f = await forecast(env, lat, lon);
         if (url.pathname === '/api/widget') {
