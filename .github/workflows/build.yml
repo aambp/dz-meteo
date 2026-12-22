@@ -12,7 +12,7 @@ permissions:
   id-token: write
 
 env:
-  GCP_NUMBER: ''
+  GCP_NUMBER: '403029233705'
   GCP_ACCOUNT: dz-meteo-publisher@firely-517310.iam.gserviceaccount.com
 
 jobs:
