@@ -216,12 +216,14 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 13px; margin-top:
 @keyframes fabIn { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
 [dir=rtl] .ask-fab { right: auto; left: 16px; }
 body[data-tab=map] .ask-fab { display: none; }
-dialog.sheet { margin: auto auto 0; width: 100%; max-width: 560px; max-height: 82vh; border-radius: 22px 22px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); display: none; flex-direction: column; gap: 10px; }
+dialog.sheet { margin: auto auto var(--kb, 0px); width: 100%; max-width: 560px; max-height: min(82vh, calc(var(--vvh, 100vh) - 12px)); border-radius: 22px 22px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); display: none; flex-direction: column; gap: 10px; }
 dialog.sheet[open] { display: flex; animation: sheetUp .25s ease both; }
 @keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .sheet-head { display: flex; align-items: baseline; gap: 6px; }
 .sheet-head .x { margin-inline-start: auto; background: rgba(255,255,255,.08); color: var(--txt); border: 0; border-radius: 50%; width: 32px; height: 32px; font-size: 18px; }
-.chat { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 120px; max-height: 50vh; padding: 2px; }
+.chat { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 0 1 auto; max-height: 50vh; padding: 2px; }
+.sheet-head, .askf, .sheet .sugg { flex: none; }
+#search[open] { margin-top: calc(24px + env(safe-area-inset-top)); max-height: calc(var(--vvh, 100vh) - 48px); overflow-y: auto; }
 .bub { max-width: 85%; padding: 9px 12px; border-radius: 16px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
 .bub.bot { align-self: flex-start; background: rgba(255,255,255,.08); border-end-start-radius: 4px; }
 .bub.me { align-self: flex-end; background: var(--teal); color: #fff; border-end-end-radius: 4px; }

@@ -79,6 +79,19 @@ export function rangeBar(tmin: number, tmax: number, wmin: number, wmax: number,
 }
 
 /** Tirer vers le bas pour rafraîchir (en haut de page). */
+/** Clavier affiché : --kb = hauteur cachée en bas, --vvh = hauteur réellement visible (les fenêtres se calent dessus). */
+export function trackKeyboard(onChange: () => void) {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const f = () => {
+    const kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)), s = document.documentElement.style;
+    s.setProperty('--kb', `${vv.scale > 1.01 ? 0 : kb}px`);
+    s.setProperty('--vvh', `${Math.round(vv.scale > 1.01 ? innerHeight : vv.height)}px`);
+    onChange();
+  };
+  vv.addEventListener('resize', f); vv.addEventListener('scroll', f);
+  f();
+}
 export function pullToRefresh(onRefresh: () => Promise<void>) {
   const ind = document.createElement('div');
   ind.className = 'ptr'; ind.textContent = '↻';

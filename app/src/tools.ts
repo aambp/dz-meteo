@@ -1,5 +1,6 @@
 // Onglet « Plus » : outils chargés à l'ouverture de chaque section (économie de données).
 import { t, dayLabel, getLang } from './i18n';
+import { trackKeyboard } from './ux';
 
 type City = { name: string; lat: number; lon: number; gps?: boolean };
 type Api = <T>(p: string, init?: RequestInit) => Promise<T>;
@@ -71,6 +72,8 @@ function openAsk() {
   if (matchMedia('(pointer:fine)').matches) (document.getElementById('ask-q') as HTMLInputElement).focus();
 }
 function initAsk() {
+  // clavier ouvert : la fenêtre remonte et la conversation reste sur le dernier message
+  trackKeyboard(() => { const a = document.getElementById('ask-a')!; a.scrollTop = a.scrollHeight; });
   document.getElementById('ask-fab')!.addEventListener('click', () => {  openAsk(); });
   document.getElementById('ask-close')!.addEventListener('click', () => (document.getElementById('askdlg') as HTMLDialogElement).close());
   document.getElementById('askdlg')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) (e.currentTarget as HTMLDialogElement).close(); });
