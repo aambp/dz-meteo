@@ -107,7 +107,7 @@ export async function unregister(env: Env, id: string) {
   ]);
 }
 
-type AlertsFor = (lat: number, lon: number) => Promise<Alert[]>;
+type AlertsFor = (lat: number, lon: number) => Promise<Alert[] & { partial?: boolean }>;
 
 /**
  * Alertes par appareil, en 3 temps : annonce (et aggravation de niveau), rappel moins de 2 h avant le début, fin d'alerte.
@@ -131,7 +131,8 @@ export async function runAlerts(env: Env, alertsFor: AlertsFor) {
   const per = new Map<string, { t: Target; alerts: Item[] }>();
   let failed = 0;
   for (const c of cells) {
-    const model = await alertsFor(c.lat, c.lon).catch(() => { failed++; return [] as Alert[]; });
+    const model = await alertsFor(c.lat, c.lon).catch(() => { failed++; return [] as Alert[] & { partial?: boolean }; });
+    if (model.partial) failed++; // source de secours : pas de fin d'alerte sur sa seule foi
     const off = official.filter((o) => o.poly && o.poly.length > 2 && inPoly(c.lat, c.lon, o.poly))
       .map((o) => ({ id: '', type: o.type, level: o.level, title: '', message: '', start: o.start, end: o.end, prob: 100, official: true }) as unknown as Item);
     const alerts: (Alert & { official?: boolean })[] = [...off, ...model]; // l'officiel d'abord : il prime sur notre calcul
@@ -186,6 +187,9 @@ export async function runAlerts(env: Env, alertsFor: AlertsFor) {
         .bind(t.device_id, a.id, a.type, a.level, place, a.start, a.end, run).run();
       if (a.end <= nowLocal) continue;
       const told = await send(t, `${a.id}:${a.level}`, 'annonce', a, place);
+      // niveau déjà annoncé plus haut : pas de nouvelle annonce si la vigilance redescend
+      if (told) for (const l of ['jaune', 'orange'].slice(0, rank(a.level)))
+        await env.DB.prepare('INSERT OR IGNORE INTO sent (device_id, alert_key, sent_at) VALUES (?,?,?)').bind(t.device_id, `${a.id}:${l}`, run).run();
       const mins = (Date.parse(a.start + ':00Z') - Date.parse(nowLocal + ':00Z')) / 60e3;
       if (!told && mins > 0 && mins <= 120) await send(t, `${a.id}:imminent`, 'imminent', a, place);
     }

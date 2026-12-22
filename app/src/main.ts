@@ -23,7 +23,7 @@ type Alert = { id: string; type: string; level: 'jaune' | 'orange' | 'rouge'; ti
 type Forecast = {
   location: { elevation: number }; reference: { name: string; km: number } | null;
   current: Hour; hourly: Hour[]; daily: Day[]; alerts: Alert[]; official?: OnmAlert[];
-  models: { label: string; temp: number; precip: number; weight: number }[]; generated: string;
+  models: { label: string; temp: number; precip: number; weight: number }[]; generated: string; mode?: 'normal' | 'saved' | 'backup';
   nowcast: { raining: boolean; start: string | null; end: string | null; max: number } | null;
   sun: { date: string; sunrise: string; sunset: string; uvMax: number | null }[];
   air: { aqi: number | null; pm10: number | null; pm25: number | null; dust: number | null; uv: number | null } | null;
@@ -168,6 +168,12 @@ function ageText(iso: string) {
   const d = new Date(iso).toDateString() === new Date().toDateString() ? hm : new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ' + hm;
   return { m, d };
 }
+/** Serveur sur une source de secours : on le dit, avec l'heure des données. */
+function sourceNote(f: Forecast) {
+  if (f.mode === 'backup') return t('src_backup');
+  const a = ageText(f.generated);
+  return f.mode === 'saved' && a.m > 90 ? t('src_saved', { d: a.d }) : '';
+}
 window.addEventListener('online', () => refresh());
 window.addEventListener('offline', () => { staleNote = t('offline_now'); const c = cities[current]; if (c && last) render(c, last); });
 
@@ -243,7 +249,7 @@ function alertText(a: Alert) {
   const di = Math.round((new Date(a.start.slice(0, 10) + 'T00:00').getTime() - today.getTime()) / 864e5);
   const when = `${dayLabel(a.start.slice(0, 10), di)} ${a.start.slice(11, 13)}h`;
   const unit = a.type === 'neige' ? ' cm' : a.type === 'vent' ? ' km/h' : a.type === 'pluie' ? ' mm/h' : a.type === 'sable' ? ' µg/m³' : a.type === 'mer' ? ' m' : '°C';
-  return `${t('from')} ${when}${a.value !== undefined && a.value !== null ? ` · ${a.value}${unit}` : ''} · ${a.prob}%`;
+  return `${t('from')} ${when}${a.value !== undefined && a.value !== null ? ` · ${a.value}${unit}` : ''}${a.prob ? ` · ${a.prob}%` : ''}`;
 }
 
 function nowcastLine(n: Forecast['nowcast']) {
@@ -287,11 +293,11 @@ function render(c: City, f: Forecast) {
     <div class="minmax">↓ ${deg(d0?.tmin)} &nbsp; ↑ ${deg(d0?.tmax)}</div>
     <div class="facts">
       <span>💧 ${n.prob}% · ${n.precip ?? 0} mm</span>
-      <span>💨 ${Math.round(n.wind)} km/h ${dir(n.dir)} (${Math.round(n.gust)})</span>
+      <span>💨 ${Math.round(n.wind)} km/h ${dir(n.dir)}${n.gust === null ? '' : ` (${Math.round(n.gust)})`}</span>
       <span>💦 ${Math.round(n.humidity)}%</span>
       ${f.air?.uv !== null && f.air?.uv !== undefined ? `<span>🔆 UV ${Math.round(f.air.uv)}</span>` : ''}
     </div>
-    <div class="conf conf-${conf}">${t('confidence')} ${t(('conf_' + conf) as any)} · ${t('models_between', { a: deg(n.tmin), b: deg(n.tmax) })}</div>`;
+    <div class="conf conf-${conf}">${t('confidence')} ${t(('conf_' + conf) as any)}${f.mode === 'backup' ? '' : ` · ${t('models_between', { a: deg(n.tmin), b: deg(n.tmax) })}`}</div>`;
 
   const h48 = f.hourly.slice(0, 48);
   countUp(document.getElementById('nowtemp'), Math.round(n.temp));
@@ -322,7 +328,7 @@ function render(c: City, f: Forecast) {
       <span class="mt">${deg(m.temp)}${m.precip ? ` · ${m.precip} mm` : ''}</span>
     </div>`).join('');
   const hm = new Date(f.generated).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  $('ref').textContent = (f.reference ? t('ref_station', { s: f.reference.name, km: f.reference.km }) : t('ref_none')) + ' ' + t('updated', { h: hm });
+  $('ref').textContent = (f.reference ? t('ref_station', { s: f.reference.name, km: f.reference.km }) : f.mode === 'backup' ? t('ref_backup') : t('ref_none')) + ' ' + t('updated', { h: hm });
   renderMore(c, f);
 }
 
@@ -341,7 +347,7 @@ function toggleDay(date: string) {
     <div class="hourly"><div class="hwrap">${tempCurve(hs.map((h) => h.temp), hs.map((h) => h.prob))}<div class="hrow">${hs.map(hourCell).join('')}</div></div></div>
     <div class="ddsum small">
       <span>💧 ${t('rain_total', { v: rain.toFixed(1) })}</span>
-      <span>💨 ${t('gust_max', { v: Math.round(gust) })}</span>
+      ${gust ? `<span>💨 ${t('gust_max', { v: Math.round(gust) })}</span>` : ''}
       <span>💦 ${t('humidity', { v: Math.round(hs.reduce((a, h) => a + h.humidity, 0) / (hs.length || 1)) })}</span>
     </div>
     <table class="ddt">${hs.filter((_, i) => i % 3 === 0).map((h) => `
@@ -723,14 +729,14 @@ async function refresh() {
   else $('now').innerHTML = '<div class="skel"></div><div class="skel s2"></div><div class="skel s3"></div>';
   try {
     const f = await api<Forecast>(`/api/forecast?lat=${c.lat}&lon=${c.lon}`);
-    staleNote = '';
-    if (cities[current] === c) render(c, f);
+    staleNote = sourceNote(f);
+    if (cities[current] === c) render(c, freshen(f));
     prefetchCities();
     if (toolsKey !== key) { toolsKey = key; toolsCityChanged(); }
     set(key, JSON.stringify(f));
   } catch (e) {
     if (!cached) $('now').innerHTML = `<div class="loading">${navigator.onLine ? t('error_load', { e: esc(String((e as Error).message)) }) : t('offline_nodata')}</div>`;
-    else if (cities[current] === c && last) { const a = ageText(last.generated); staleNote = t('offline_from', { d: a.d }); render(c, last); }
+    else if (cities[current] === c && last) { const a = ageText(last.generated); staleNote = t(navigator.onLine ? 'src_down' : 'offline_from', { d: a.d }); render(c, last); }
   }
   if (tab === 'more') renderScores(c);
   if (map && tab === 'map') { map.setView([c.lat, c.lon], Math.max(map.getZoom(), 7)); if (mapKey() !== loadedKey) loadMap(); }

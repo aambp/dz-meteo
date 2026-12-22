@@ -1,4 +1,5 @@
 // DZ Météo — agriculture, feux, santé (pollens), trajet, historique et climat, assistant, résumé quotidien.
+import { getJson } from './http';
 import type { Env } from './index';
 import { fosberg } from './blend';
 
@@ -7,11 +8,6 @@ const AQ = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive';
 const TZ = 'Africa/Algiers';
 
-async function getJson<T>(url: string, ttl: number): Promise<T> {
-  const r = await fetch(url, { cf: { cacheTtl: ttl, cacheEverything: true } } as RequestInit);
-  if (!r.ok) throw new Error(`${new URL(url).host} ${r.status}`);
-  return r.json() as Promise<T>;
-}
 const r1 = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.round(x * 10) / 10);
 const sum = (a: (number | null)[]) => a.reduce<number>((s, x) => s + (x ?? 0), 0);
 const fmt = (lat: number, lon: number) => `latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}`;

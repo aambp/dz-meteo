@@ -15,6 +15,8 @@ import { nowcastAndSun, airQuality, passes, reportPass, mapData, scoresNear, add
 import { WILAYAS } from './wilayas';
 import { publishApk } from './publish';
 import { ping, stats, checkAdmin, logCron } from './admin';
+import { getJson } from './http';
+import { keep, rescue, sunTimes, type Source } from './backup';
 import { syncOnm, activeOnm, onmAt, onmUpdated, ONM_SOURCE } from './onm';
 import { healthCheck, notifyAdmins, currentHealth, watch, type Problem } from './monitor';
 import { beaches, marineDetail, bulletin, seaGrid, seaAlerts, BEACHES } from './marine';
@@ -53,11 +55,6 @@ function omUrl(lat: number, lon: number, days: number, utc = false) {
   return u.toString();
 }
 
-async function fetchJson<T>(url: string, ttl = 1800): Promise<T> {
-  const r = await fetch(url, { cf: { cacheTtl: ttl, cacheEverything: true } } as RequestInit);
-  if (!r.ok) throw new Error(`${new URL(url).host} ${r.status}`);
-  return r.json() as Promise<T>;
-}
 
 function km(aLat: number, aLon: number, bLat: number, bLon: number) {
   const R = 6371, rad = Math.PI / 180;
@@ -87,10 +84,23 @@ function rainRange(om: OMResponse, date: string) {
   return sums.length > 1 ? { rmin: Math.round(Math.min(...sums) * 10) / 10, rmax: Math.round(Math.max(...sums) * 10) / 10 } : {};
 }
 
-async function forecast(env: Env, lat: number, lon: number) {
+/** Prévision brute du lieu : Open-Meteo (7 modèles), sinon une source de secours. `store` : garder la réponse pour les pannes. */
+async function source(env: Env, la: number, lo: number, days: number, store = false, test = ''): Promise<Source> {
+  try {
+    if (test) throw new Error('essai');
+    const om = await getJson<OMResponse>(omUrl(la, lo, days));
+    if (store) await keep(env, la, lo, om).catch(() => {});
+    return { om, mode: 'normal', at: new Date().toISOString() };
+  } catch (e) { return rescue(test === 'met' ? { ...env, APK: undefined } : env, la, lo, e); }
+}
+/** Avec une source unique, « part des modèles d'accord » n'a pas de sens : vigilance jaune au plus, sans pourcentage. */
+const singleSource = (al: Alert[]) => al.map((a) => ({ ...a, level: 'jaune' as const, prob: 0, message: a.message.replace(/ · \d+% des modèles/, ' · source de secours') }));
+
+async function forecast(env: Env, lat: number, lon: number, test = '') {
   // arrondi ~2 km pour mutualiser le cache
   const la = Math.round(lat * 50) / 50, lo = Math.round(lon * 50) / 50;
-  const [om, { station, weights }] = await Promise.all([fetchJson<OMResponse>(omUrl(la, lo, 8)), weightsFor(env, la, lo)]);
+  const [{ om, mode, at }, ref] = await Promise.all([source(env, la, lo, 8, true, test), weightsFor(env, la, lo)]);
+  const backup = mode === 'backup', station = backup ? null : ref.station, weights = backup ? { ecmwf_ifs025: 1 } : ref.weights;
   const hours = blendHourly(om, weights);
   const now = new Date(Date.now() + om.utc_offset_seconds * 1000).toISOString().slice(0, 13);
   const [extra, air, official] = await Promise.all([
@@ -99,31 +109,37 @@ async function forecast(env: Env, lat: number, lon: number) {
     onmAt(env, lat, lon).catch(() => []),
   ]);
   const idx = Math.max(0, hours.findIndex((h) => h.time.slice(0, 13) === now));
+  const today = now.slice(0, 10), days = dailyFromHourly(hours).filter((d) => d.date >= today).slice(0, 7);
+  const model = computeAlerts(om, weights, idx);
   return {
     location: { lat: om.latitude, lon: om.longitude, elevation: om.elevation },
     reference: station,
     weights: Object.fromEntries(Object.entries(weights).map(([m, w]) => [MODEL_LABEL[m as keyof typeof MODEL_LABEL], w])),
     current: hours[idx],
     hourly: hours.slice(idx),
-    daily: dailyFromHourly(hours).slice(0, 7).map((d) => ({ ...d, ...rainRange(om, d.date), sunH: extra?.sun.find((x) => x.date === d.date)?.sunH ?? null })),
+    daily: days.map((d) => ({ ...d, ...(backup ? { confidence: 'faible' as const } : {}), ...rainRange(om, d.date), sunH: extra?.sun.find((x) => x.date === d.date)?.sunH ?? null })),
     official,
-    models: perModel(om, idx, weights),
-    alerts: [...computeAlerts(om, weights, idx), ...(air?.alerts ?? []), ...(await seaAlerts(lat, lon).catch(() => []))].sort((a, b) => a.start.localeCompare(b.start)),
+    mode,
+    models: perModel(om, idx, weights).map((m) => (backup ? { ...m, label: 'MET Norway' } : m)),
+    alerts: [...(backup ? singleSource(model) : model), ...(air?.alerts ?? []), ...(await seaAlerts(lat, lon).catch(() => []))].sort((a, b) => a.start.localeCompare(b.start)),
     nowcast: extra?.nowcast ?? null,
-    sun: extra?.sun ?? [],
+    sun: extra?.sun ?? days.map((d) => sunTimes(d.date, la, lo)),
     air: air?.now ?? null,
-    generated: new Date().toISOString(),
+    generated: at,
   };
 }
 
 /** Alertes seules (sans pluie dans l'heure ni soleil) : utilisé par la vigilance et les notifications. */
-async function alertsAt(env: Env, lat: number, lon: number): Promise<Alert[]> {
+async function alertsAt(env: Env, lat: number, lon: number): Promise<Alert[] & { partial?: boolean }> {
   const la = Math.round(lat * 50) / 50, lo = Math.round(lon * 50) / 50;
-  const [om, { weights }] = await Promise.all([fetchJson<OMResponse>(omUrl(la, lo, 4)), weightsFor(env, la, lo)]);
+  const [{ om, mode }, ref] = await Promise.all([source(env, la, lo, 4), weightsFor(env, la, lo)]);
+  const backup = mode === 'backup', weights = backup ? { ecmwf_ifs025: 1 } : ref.weights;
   const now = new Date(Date.now() + om.utc_offset_seconds * 1000).toISOString().slice(0, 13);
   const idx = Math.max(0, (om.hourly.time as string[]).findIndex((t) => t.slice(0, 13) === now));
   const [air, sea] = await Promise.all([airQuality(la, lo, now).catch(() => null), seaAlerts(lat, lon).catch(() => [])]);
-  return [...computeAlerts(om, weights, idx), ...(air?.alerts ?? []), ...sea].sort((a, b) => a.start.localeCompare(b.start));
+  const model = computeAlerts(om, weights, idx);
+  const all = [...(backup ? singleSource(model) : model), ...(air?.alerts ?? []), ...sea].sort((a, b) => a.start.localeCompare(b.start));
+  return Object.assign(all, { partial: backup || !air }); // incomplet : ne pas en déduire une fin d'alerte
 }
 
 const RANK = { aucune: 0, jaune: 1, orange: 2, rouge: 3 } as const;
@@ -136,7 +152,7 @@ async function computeVigilance(env: Env) {
     const batch = WILAYAS.slice(i, i + 8);
     const res = await Promise.all(batch.map(async ([code, , , lat, lon]) => {
       const al = await alertsAt(env, lat, lon).catch(() => null);
-      if (!al) return null;
+      if (!al || al.partial) return null; // on garde la dernière carte complète
       // wilayas côtières : mer forte d'après leur plage de référence
       if (BEACHES.some((b) => b.wilaya === code) && !al.some((a) => a.type === ('mer' as any))) al.push(...(await seaAlerts(lat, lon, code).catch(() => [])));
       return al;
@@ -163,7 +179,7 @@ async function verify(env: Env) {
 
   // 1) prévisions à ~24 h d'échéance (on garde la dernière émise avec lead ≥ 24 h)
   for (const s of located) {
-    const om = await fetchJson<OMResponse>(omUrl(s.lat, s.lon, 3, true), 600).catch(() => null);
+    const om = await getJson<OMResponse>(omUrl(s.lat, s.lon, 3, true), 600).catch(() => null);
     if (!om) continue;
     const times = om.hourly.time as unknown as number[];
     times.forEach((ts, i) => {
@@ -180,7 +196,7 @@ async function verify(env: Env) {
 
   // 2) observations METAR
   const ids = stations.map((s) => s.icao).join(',');
-  const metars = await fetchJson<{ icaoId: string; obsTime: number; temp: number | null; lat?: number; lon?: number; name?: string }[]>(`${METAR}?ids=${ids}&format=json&hours=3`, 300).catch(() => []);
+  const metars = await getJson<{ icaoId: string; obsTime: number; temp: number | null; lat?: number; lon?: number; name?: string }[]>(`${METAR}?ids=${ids}&format=json&hours=3`, 300).catch(() => []);
   for (const m of metars) {
     const st = stations.find((s) => s.icao === m.icaoId);
     if (st && st.lat === 0 && m.lat && m.lon) {
@@ -230,9 +246,11 @@ export default {
         // Cache de bord (10 min) par cellule de ~2 km : évite de refusionner 7 modèles à chaque appel
         const key = new Request(`${url.origin}${url.pathname}?_c=1&lat=${(Math.round(lat * 50) / 50).toFixed(2)}&lon=${(Math.round(lon * 50) / 50).toFixed(2)}`);
         const hit = await caches.default.match(key);
-        if (hit) return fresh(hit);
+        const test = url.searchParams.get('essai') ?? '';
+        if (hit && !test) return fresh(hit);
         const res = await (async () => {
-        const f = await forecast(env, lat, lon);
+        const f = await forecast(env, lat, lon, test);
+        const ttl = f.mode === 'normal' ? 600 : 120; // en secours : on retente vite la source principale
         if (url.pathname === '/api/widget') {
           const d = f.daily[0];
           return json({
@@ -242,11 +260,11 @@ export default {
             alerts: f.alerts, updated: f.generated,
             rain: f.nowcast ? { raining: f.nowcast.raining, start: f.nowcast.start, end: f.nowcast.end, max: f.nowcast.max, steps: f.nowcast.steps.slice(0, 12).map((x: { time: string; mm: number }) => ({ t: x.time.slice(11, 16), mm: x.mm })) } : null,
             sun: f.sun?.[0] ? { rise: f.sun[0].sunrise?.slice(11, 16), set: f.sun[0].sunset?.slice(11, 16) } : null,
-          });
+          }, 200, ttl);
         }
-        return json(f);
+        return json(f, 200, ttl);
         })();
-        if (res.ok) ctx.waitUntil(caches.default.put(key, res.clone()));
+        if (res.ok && !test) ctx.waitUntil(caches.default.put(key, res.clone()));
         return res;
       }
       if (url.pathname === '/api/search') {
@@ -255,14 +273,14 @@ export default {
         // Lieux absents du géocodeur
         const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-' ]+/g, ' ');
         const local = LOCAL_PLACES.filter((p) => p.alias.some((a) => a.startsWith(norm(q)))).map(({ alias, ...p }) => p);
-        const g = await fetchJson<{ results?: { name: string; latitude: number; longitude: number; admin1?: string; admin2?: string; country_code: string }[] }>(
+        const g = await getJson<{ results?: { name: string; latitude: number; longitude: number; admin1?: string; admin2?: string; country_code: string }[] }>(
           `${GEO}?name=${encodeURIComponent(q)}&count=10&language=fr&countryCode=DZ`, 86400);
         return json({ results: [...local, ...(g.results ?? []).map((r) => ({ name: r.name, lat: r.latitude, lon: r.longitude, region: [r.admin2, r.admin1].filter(Boolean).join(', ') }))] }, 200, 86400);
       }
       if (url.pathname === '/api/reverse') {
         const lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: 'lat/lon requis' }, 400, 0);
-        const r = await fetchJson<{ city?: string; locality?: string; principalSubdivision?: string; countryCode?: string }>(
+        const r = await getJson<{ city?: string; locality?: string; principalSubdivision?: string; countryCode?: string }>(
           `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&localityLanguage=fr`, 86400).catch(() => ({} as any));
         const near = LOCAL_PLACES.map((p) => ({ p, d: km(lat, lon, p.lat, p.lon) })).sort((a, b) => a.d - b.d)[0];
         const name = near && near.d < 4 ? near.p.name : r.locality || r.city || 'Ma position';

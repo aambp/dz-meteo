@@ -1,5 +1,6 @@
 // DZ Météo — fonctions complémentaires : pluie dans l'heure, air/UV/sable, cols de montagne,
 // carte de l'Algérie (grille + villes), scores locaux, signalements des utilisateurs.
+import { getJson } from './http';
 import type { Env } from './index';
 import { TITLE, fmt, type Alert } from './blend';
 import { geohash } from './util';
@@ -8,11 +9,6 @@ const OM = 'https://api.open-meteo.com/v1/forecast';
 const AQ = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const TZ = 'Africa/Algiers';
 
-async function getJson<T>(url: string, ttl: number): Promise<T> {
-  const r = await fetch(url, { cf: { cacheTtl: ttl, cacheEverything: true } } as RequestInit);
-  if (!r.ok) throw new Error(`${new URL(url).host} ${r.status}`);
-  return r.json() as Promise<T>;
-}
 const r1 = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.round(x * 10) / 10);
 
 // ---------- Pluie dans les 3 heures (pas de 15 min) + soleil ----------

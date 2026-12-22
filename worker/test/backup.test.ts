@@ -1,0 +1,15 @@
+import { fromMet, wmo, sunTimes } from '../src/backup';
+import { blendHourly, dailyFromHourly, computeAlerts } from '../src/blend';
+const ts: any[] = [], t0 = Date.parse('2026-12-22T13:00:00Z');
+const inst = (t: number) => ({ details: { air_temperature: 10, relative_humidity: 80, wind_speed: 5, wind_from_direction: 200, cloud_area_fraction: 90, apparent_air_temperature: 8 + (t % 2) } });
+for (let i = 0; i < 48; i++) ts.push({ time: new Date(t0 + i * 3600e3).toISOString(), data: { instant: inst(0), next_1_hours: { summary: { symbol_code: i < 3 ? 'heavysnow' : 'lightrain' }, details: { precipitation_amount: 1 } }, next_6_hours: { summary: { symbol_code: 'rain' }, details: { precipitation_amount: 6 } } } });
+for (let i = 0; i < 28; i++) ts.push({ time: new Date(t0 + 48 * 3600e3 + i * 6 * 3600e3).toISOString(), data: { instant: inst(0), next_6_hours: { summary: { symbol_code: 'clearsky_day' }, details: { precipitation_amount: 0 } } } });
+const om = fromMet({ geometry: { coordinates: [4.53, 36.46, 257] }, properties: { timeseries: ts } } as any);
+const h = blendHourly(om, { ecmwf_ifs025: 1 }), d = dailyFromHourly(h), i = h.findIndex((x) => x.time === '2026-12-22T14:00');
+const eq = (x: unknown, y: unknown, m: string) => { if (JSON.stringify(x) !== JSON.stringify(y)) throw new Error(`${m}: ${JSON.stringify(x)} ≠ ${JSON.stringify(y)}`); };
+eq([h[0].time, h[0].temp, h[i].temp, h[i].wind, h[i].gust, h[i].code, h[i].precip], ['2026-12-22T00:00', null, 10, 18, null, 75, 1], 'heures');
+eq([d[0].date, d[0].tmin, d[0].precip, d[0].gust, d[1].precip, d.length >= 7], ['2026-12-22', 10, 10, null, 24, true], 'jours');
+eq(computeAlerts(om, { ecmwf_ifs025: 1 }, i).map((a) => a.type), ['neige'], 'alertes');
+eq(['fair_night', 'heavyrainshowers_day', 'rainandthunder', 'fog'].map(wmo), [1, 82, 95, 45], 'symboles');
+console.log('Akbou 22/12', sunTimes('2026-12-22', 36.46, 4.53).sunrise, sunTimes('2026-12-22', 36.46, 4.53).sunset, '— 21/06', sunTimes('2026-06-21', 36.46, 4.53).sunrise, sunTimes('2026-06-21', 36.46, 4.53).sunset);
+console.log('SECOURS OK');

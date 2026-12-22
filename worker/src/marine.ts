@@ -1,16 +1,12 @@
 // Météo marine et plages : vagues, houle, période, température de l'eau, courants (Open-Meteo Marine),
 // vent et UV (prévisions), indicateur de baignade, bulletin côtier par secteur, grille des vagues.
+import { getJson } from './http';
 import type { Alert } from './blend';
 
 const MARINE = 'https://marine-api.open-meteo.com/v1/marine';
 const OM = 'https://api.open-meteo.com/v1/forecast';
 const TZ = 'Africa/Algiers';
 
-async function getJson<T>(url: string, ttl: number): Promise<T> {
-  const r = await fetch(url, { cf: { cacheTtl: ttl, cacheEverything: true } } as RequestInit);
-  if (!r.ok) throw new Error(`${new URL(url).host} ${r.status}`);
-  return r.json() as Promise<T>;
-}
 const r1 = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.round(x * 10) / 10);
 const km = (a: number, b: number, c: number, d: number) => {
   const R = 6371, rad = Math.PI / 180, dl = (c - a) * rad, dn = (d - b) * rad;
