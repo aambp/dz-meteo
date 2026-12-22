@@ -15,7 +15,7 @@ database_name = "dz-meteo"
 database_id = "99ef5f6a-1f3a-4dae-ab28-e5ba3c3759cd"
 
 [triggers]
-crons = ["7 * * * *"]
+crons = ["7 * * * *", "*/15 * * * *"]
 
 
 routes = [{ pattern = "meteo.amn-conseil.fr", custom_domain = true }]

@@ -108,7 +108,7 @@
         <div class="card w6"><h2>Versions (30 j)</h2>${bars(d.versions)}</div>
 
         <div class="card w4"><h2>Tâches planifiées (24 h)</h2>
-          <table>${cronCell('verification', 'Relevés aéroports')}${cronCell('vigilance', 'Carte de vigilance')}${cronCell('alertes', 'Alertes poussées')}${cronCell('resumes', 'Résumés quotidiens')}${cronCell('surveillance', 'Surveillance')}</table>
+          <table>${cronCell('verification', 'Relevés aéroports')}${cronCell('vigilance', 'Carte de vigilance')}${cronCell('alertes', 'Alertes poussées')}${cronCell('resumes', 'Résumés quotidiens')}${cronCell('surveillance', 'Surveillance')}${cronCell('onm', 'Alertes Météo Algérie')}</table>
           <p class="muted small">${d.stations.located} aéroports localisés · ${d.stations.obs24} relevés en 24 h · dernier il y a ${d.stations.lastobs ? ago(d.stations.lastobs, now) : '–'}</p></div>
         <div class="card w4"><h2>Notifications (7 j)</h2>
           <table><tr><th></th><th>Envois</th><th>Réussis</th></tr>${notifRow('alerte', 'Alertes')}${notifRow('resume', 'Résumés')}</table>

@@ -9,7 +9,7 @@ import { t, setLang, getLang, dayLabel, wmoKey, type Lang } from './i18n';
 import { prayerTimes, hijriMonth } from './prayer';
 import { tick, setSky, skyKind, countUp, tempCurve, rangeBar, pullToRefresh, onSwipe, share } from './ux';
 import { initFx, setScene, pauseFx, setFxEnabled } from './fx';
-import { renderVigilance } from './vigilance';
+import { renderVigilance, officialTitle, officialWhen, openOfficial, isLive, type OnmAlert } from './vigilance';
 import { renderSea, toggleBeach, waveRGBA } from './sea';
 import { initTools, toolsCityChanged, summaryPrefs } from './tools';
 import { shareImage } from './card';
@@ -18,11 +18,11 @@ import { Browser } from '@capacitor/browser';
 
 type City = { name: string; lat: number; lon: number; region?: string; gps?: boolean; alert?: boolean };
 type Hour = { time: string; cloud?: number; temp: number; feels: number; tmin: number; tmax: number; humidity: number; precip: number; prob: number; code: number; wind: number; gust: number; dir: number; spread: number };
-type Day = { date: string; tmin: number; tmax: number; precip: number; prob: number; code: number; gust: number; confidence: string };
+type Day = { date: string; tmin: number; tmax: number; precip: number; prob: number; code: number; gust: number; confidence: string; rmin?: number; rmax?: number; sunH?: number | null };
 type Alert = { id: string; type: string; level: 'jaune' | 'orange' | 'rouge'; title: string; message: string; start: string; prob: number; value?: number };
 type Forecast = {
   location: { elevation: number }; reference: { name: string; km: number } | null;
-  current: Hour; hourly: Hour[]; daily: Day[]; alerts: Alert[];
+  current: Hour; hourly: Hour[]; daily: Day[]; alerts: Alert[]; official?: OnmAlert[];
   models: { label: string; temp: number; precip: number; weight: number }[]; generated: string;
   nowcast: { raining: boolean; start: string | null; end: string | null; max: number } | null;
   sun: { date: string; sunrise: string; sunset: string; uvMax: number | null }[];
@@ -253,12 +253,23 @@ function nowcastLine(n: Forecast['nowcast']) {
   return t('now_dry');
 }
 
+/** Pluie du jour : fourchette entre les modèles (« 2–8 mm »), ou cumul seul si les modèles sont d'accord. */
+function rainSpan(d: Day) {
+  const f = (x: number) => (x < 1 ? x.toFixed(1) : String(Math.round(x)));
+  if (d.rmin === undefined || d.rmax === undefined || f(d.rmin) === f(d.rmax)) return `${f(d.rmax ?? d.precip)} mm`;
+  return `${d.rmin < 0.1 ? '0' : f(d.rmin)}–${f(d.rmax)} mm`;
+}
+
 function render(c: City, f: Forecast) {
   last = f;
   SUN = Object.fromEntries((f.sun ?? []).map((s) => [s.date, s]));
   const n = f.current, d0 = f.daily[0];
   const conf = d0?.confidence ?? 'moyenne';
-  $('alerts').innerHTML = (f.alerts ?? []).map((a) => `
+  // Officiel d'abord ; notre calcul ne répète pas un phénomène déjà annoncé par Météo Algérie sur la même période
+  const off = (f.official ?? []).filter(isLive);
+  const own = (f.alerts ?? []).filter((a) => !off.some((o) => o.type === a.type && a.start <= o.end && ((a as any).end ?? a.start) >= o.start));
+  $('alerts').innerHTML = off.map((a, i) => `
+    <button class="alert lvl-${a.level} offb" data-off="${i}"><b>${esc(officialTitle(a))}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${officialWhen(a)}</div><div class="obd">🏛️ ${t('o_by')} ›</div></button>`).join('') + own.map((a) => `
     <div class="alert lvl-${a.level}"><b>${t(('a_' + a.type) as any)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${esc(alertText(a))}</div></div>`).join('');
   const prevT = (document.getElementById('nowtemp') as HTMLElement | null)?.dataset.v;
   const kind = skyKind(n.code, night(n.time), f.air?.dust ?? 0);
@@ -293,6 +304,11 @@ function render(c: City, f: Forecast) {
       ${rangeBar(d.tmin, d.tmax, wmin, wmax, i === 0 ? n.temp : undefined)}
       <span class="tx">${deg(d.tmax)}</span>
       <span class="dot conf-${d.confidence}"></span>
+      <span class="dx">
+        ${(d.rmax ?? d.precip) >= 0.1 ? `<span class="${(d.rmax ?? d.precip) >= 10 ? 'hi-r' : ''}">💧 ${rainSpan(d)}</span>` : ''}
+        ${d.gust !== null ? `<span class="${d.gust >= 60 ? 'hi-w' : ''}">💨 ${d.gust} km/h</span>` : ''}
+        ${d.sunH !== null && d.sunH !== undefined ? `<span>☀️ ${d.sunH} h</span>` : ''}
+      </span>
     </button>
     <div class="dd" id="dd-${d.date}"><div></div></div>`).join('');
 
@@ -684,7 +700,7 @@ function showTab(name: string) {
   if (name === 'map') { initMap(); loadReports().then(drawLayer); }
   if (name === 'vig') {
     const c = cities[current];
-    renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined).catch((e) => toast(String(e.message ?? e)));
+    renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined, last?.official ?? []).catch((e) => toast(String(e.message ?? e)));
     // hors d'Algérie : vigilance calculée à la position (mêmes 7 modèles)
     $('vlocal').innerHTML = c && !inDZ(c) && last ? `<section class="card"><h2>${c.gps ? '📍 ' : ''}${esc(c.name)}</h2>${
       last.alerts.length ? last.alerts.map((a) => `<div class="alert lvl-${a.level}"><b>${t(('a_' + a.type) as any)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${esc(alertText(a))}</div></div>`).join('') : `<p class="muted">${t('v_none_one')}</p>`}</section>` : '';
@@ -856,6 +872,11 @@ async function openLink(href: string | undefined | null) {
 }
 if (NATIVE) App.addListener('appUrlOpen', (e) => { openLink(e.url); });
 
+$('alerts').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-off]');
+  const a = b && (last?.official ?? []).filter(isLive)[+b.dataset.off!];
+  if (a) { tick(); openOfficial(a); }
+});
 $('now').addEventListener('click', async (e) => {
   if (!(e.target as HTMLElement).closest('#btn-share') || !last) return;
   const c = cities[current], n = last.current, d = last.daily[0];

@@ -74,3 +74,7 @@ CREATE TABLE IF NOT EXISTS admin_watch (endpoint TEXT PRIMARY KEY, p256dh TEXT, 
 CREATE TABLE IF NOT EXISTS pass_report (id INTEGER PRIMARY KEY AUTOINCREMENT, pass TEXT NOT NULL, state TEXT NOT NULL, device TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS pass_report_ts ON pass_report (ts);
 ALTER TABLE device ADD COLUMN sea INTEGER DEFAULT 0;
+-- Alertes officielles Météo Algérie (flux CAP)
+CREATE TABLE IF NOT EXISTS onm_alert (id TEXT PRIMARY KEY, sent TEXT, wilaya TEXT, type TEXT, level TEXT, onset TEXT, expires TEXT, data TEXT, poly TEXT, cancelled INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS onm_alert_exp ON onm_alert (expires);
+CREATE TABLE IF NOT EXISTS onm_seen (url TEXT PRIMARY KEY, ts INTEGER);

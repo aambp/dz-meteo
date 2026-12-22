@@ -19,8 +19,8 @@ const r1 = (x: number | null | undefined) => (x === null || x === undefined ? nu
 
 export async function nowcastAndSun(lat: number, lon: number) {
   const u = `${OM}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&minutely_15=precipitation&forecast_minutely_15=12&past_minutely_15=1`
-    + `&daily=sunrise,sunset,uv_index_max&forecast_days=7&timezone=${TZ}`;
-  const j = await getJson<{ minutely_15: { time: string[]; precipitation: (number | null)[] }; daily: { time: string[]; sunrise: string[]; sunset: string[]; uv_index_max: (number | null)[] } }>(u, 900);
+    + `&daily=sunrise,sunset,uv_index_max,sunshine_duration&forecast_days=7&timezone=${TZ}`;
+  const j = await getJson<{ minutely_15: { time: string[]; precipitation: (number | null)[] }; daily: { time: string[]; sunrise: string[]; sunset: string[]; uv_index_max: (number | null)[]; sunshine_duration?: (number | null)[] } }>(u, 900);
   const steps = j.minutely_15.time.map((t, i) => ({ time: t, mm: r1(j.minutely_15.precipitation[i]) ?? 0 }));
   const wet = steps.findIndex((s) => s.mm >= 0.1);
   const raining = wet === 0;
@@ -33,7 +33,7 @@ export async function nowcastAndSun(lat: number, lon: number) {
       end: raining && dryAgain > 0 ? steps[dryAgain].time : null,
       max: Math.max(0, ...steps.map((s) => s.mm)),
     },
-    sun: j.daily.time.map((d, i) => ({ date: d, sunrise: j.daily.sunrise[i], sunset: j.daily.sunset[i], uvMax: r1(j.daily.uv_index_max[i]) })),
+    sun: j.daily.time.map((d, i) => ({ date: d, sunrise: j.daily.sunrise[i], sunset: j.daily.sunset[i], uvMax: r1(j.daily.uv_index_max[i]), sunH: j.daily.sunshine_duration?.[i] == null ? null : Math.round(j.daily.sunshine_duration[i]! / 3600) })),
   };
 }
 

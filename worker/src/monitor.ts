@@ -26,6 +26,8 @@ export async function healthCheck(env: Env, stepErrors: Problem[]): Promise<Prob
   if (obs && obs.n === 0) out.push({ key: 'obs', text: 'Aucune observation d’aéroport reçue depuis 3 h' });
   const vig = await env.DB.prepare('SELECT MAX(updated) u FROM vigilance').first<{ u: number }>().catch(() => null);
   if (vig?.u && now - vig.u > 3 * 3600) out.push({ key: 'vigilance', text: `Carte de vigilance pas mise à jour depuis ${Math.round((now - vig.u) / 3600)} h` });
+  const onm = await env.DB.prepare("SELECT v FROM config WHERE k = 'onm_sync'").first<{ v: string }>().catch(() => null);
+  if (!onm || now - Number(onm.v) > 2 * 3600) out.push({ key: 'onm', text: 'Alertes officielles Météo Algérie pas mises à jour depuis plus de 2 h' });
   if (!env.FCM_SERVICE_ACCOUNT) out.push({ key: 'fcm', text: 'Clé Firebase absente : pas de notifications Android' });
   return out;
 }

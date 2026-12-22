@@ -15,6 +15,7 @@ import { nowcastAndSun, airQuality, passes, reportPass, mapData, scoresNear, add
 import { WILAYAS } from './wilayas';
 import { publishApk } from './publish';
 import { ping, stats, checkAdmin, logCron } from './admin';
+import { syncOnm, activeOnm, onmAt, onmUpdated, ONM_SOURCE } from './onm';
 import { healthCheck, notifyAdmins, currentHealth, watch, type Problem } from './monitor';
 import { beaches, marineDetail, bulletin, seaGrid, seaAlerts, BEACHES } from './marine';
 import type { Alert } from './blend';
@@ -74,15 +75,28 @@ async function weightsFor(env: Env, lat: number, lon: number) {
   return { station: { icao: near.icao, name: near.name, km: Math.round(near.d) }, weights: weightsFromScores(results) };
 }
 
+/** Fourchette de pluie du jour : cumul le plus bas et le plus haut parmi les modèles qui couvrent toute la journée. */
+function rainRange(om: OMResponse, date: string) {
+  const idx = (om.hourly.time as string[]).flatMap((t, i) => (t.startsWith(date) ? [i] : []));
+  const sums: number[] = [];
+  for (const m of Object.keys(MODEL_LABEL)) {
+    const v = om.hourly[`precipitation_${m}`] as (number | null)[] | undefined;
+    if (!v || !idx.length || idx.some((i) => v[i] === null || v[i] === undefined)) continue;
+    sums.push(idx.reduce((a, i) => a + (v[i] as number), 0));
+  }
+  return sums.length > 1 ? { rmin: Math.round(Math.min(...sums) * 10) / 10, rmax: Math.round(Math.max(...sums) * 10) / 10 } : {};
+}
+
 async function forecast(env: Env, lat: number, lon: number) {
   // arrondi ~2 km pour mutualiser le cache
   const la = Math.round(lat * 50) / 50, lo = Math.round(lon * 50) / 50;
   const [om, { station, weights }] = await Promise.all([fetchJson<OMResponse>(omUrl(la, lo, 8)), weightsFor(env, la, lo)]);
   const hours = blendHourly(om, weights);
   const now = new Date(Date.now() + om.utc_offset_seconds * 1000).toISOString().slice(0, 13);
-  const [extra, air] = await Promise.all([
+  const [extra, air, official] = await Promise.all([
     nowcastAndSun(la, lo).catch(() => null),
     airQuality(la, lo, now).catch(() => null),
+    onmAt(env, lat, lon).catch(() => []),
   ]);
   const idx = Math.max(0, hours.findIndex((h) => h.time.slice(0, 13) === now));
   return {
@@ -91,7 +105,8 @@ async function forecast(env: Env, lat: number, lon: number) {
     weights: Object.fromEntries(Object.entries(weights).map(([m, w]) => [MODEL_LABEL[m as keyof typeof MODEL_LABEL], w])),
     current: hours[idx],
     hourly: hours.slice(idx),
-    daily: dailyFromHourly(hours).slice(0, 7),
+    daily: dailyFromHourly(hours).slice(0, 7).map((d) => ({ ...d, ...rainRange(om, d.date), sunH: extra?.sun.find((x) => x.date === d.date)?.sunH ?? null })),
+    official,
     models: perModel(om, idx, weights),
     alerts: [...computeAlerts(om, weights, idx), ...(air?.alerts ?? []), ...(await seaAlerts(lat, lon).catch(() => []))].sort((a, b) => a.start.localeCompare(b.start)),
     nowcast: extra?.nowcast ?? null,
@@ -192,6 +207,8 @@ async function verify(env: Env) {
   return { statements: stmts.length, metars: metars.length };
 }
 
+const HOURLY = '7 * * * *'; // doit rester identique à wrangler.toml
+
 // ---------- Routeur ----------
 
 export default {
@@ -275,6 +292,11 @@ export default {
         const la = url.searchParams.get('lat'), lo = url.searchParams.get('lon');
         return json(await mapData(la ? Number(la) : undefined, lo ? Number(lo) : undefined), 200, 1800);
       }
+      // Alertes officielles de Météo Algérie (contour envoyé seulement si la wilaya n'est pas reconnue)
+      if (url.pathname === '/api/onm') {
+        const [alerts, updated] = await Promise.all([activeOnm(env), onmUpdated(env)]);
+        return json({ source: ONM_SOURCE, updated, alerts: alerts.map(({ poly, ...a }) => (a.wilaya ? a : { ...a, poly })) }, 200, 120);
+      }
       if (url.pathname === '/api/vigilance') {
         let { results } = await env.DB.prepare('SELECT code, level, alerts, updated FROM vigilance').all<{ code: string; level: string; alerts: string; updated: number }>();
         if (!results.length && url.searchParams.has('build')) { await computeVigilance(env); ({ results } = await env.DB.prepare('SELECT code, level, alerts, updated FROM vigilance').all()); }
@@ -340,7 +362,7 @@ export default {
     }
   },
 
-  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
+  async scheduled(c: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil((async () => {
       const errors: Problem[] = [];
       const step = async (name: string, fn: () => Promise<unknown>) => {
@@ -348,6 +370,13 @@ export default {
         const r = await fn().catch((e) => { errors.push({ key: `step-${name}`, text: `Tâche « ${name} » en erreur : ${String(e).slice(0, 80)}` }); return { error: String(e) }; });
         await logCron(env, name, Date.now() - t0, r);
       };
+      // Toutes les 15 min : alertes officielles seulement ; notifications tout de suite s'il y a du nouveau
+      if (c.cron !== HOURLY) {
+        let fresh = 0;
+        await step('onm', async () => { const r = await syncOnm(env); fresh = r.added + r.cancelled; return r; });
+        if (fresh) await step('alertes', () => runAlerts(env, (lat, lon) => alertsAt(env, lat, lon)));
+        return;
+      }
       await step('verification', () => verify(env));
       await step('vigilance', () => computeVigilance(env));
       await step('alertes', () => runAlerts(env, (lat, lon) => alertsAt(env, lat, lon)));

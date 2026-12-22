@@ -6,15 +6,16 @@ import { sendPush, type VapidKeys } from './webpush';
 import { sendFcm } from './fcm';
 import type { Alert } from './blend';
 import { logNotif } from './admin';
+import { activeOnm, inPoly } from './onm';
 
 export const MAX_ZONES = 5;
 const LANGS = ['fr', 'ar', 'kab'];
 
 // Textes des notifications (le tamazight est à faire relire par un locuteur)
 const TITLES: Record<string, Record<string, string>> = {
-  fr: { neige: '❄️ Neige', orage: '⛈️ Orages', pluie: '🌧️ Fortes pluies', vent: '💨 Rafales violentes', canicule: '🔥 Canicule', gel: '🧊 Gel', sable: '🌪️ Vent de sable', mer: '🌊 Mer forte', feu: '🔥 Risque de feu' },
-  ar: { neige: '❄️ ثلوج متوقعة', orage: '⛈️ عواصف رعدية', pluie: '🌧️ أمطار غزيرة', vent: '💨 رياح قوية', canicule: '🔥 حرارة شديدة', gel: '🧊 صقيع', sable: '🌪️ رياح رملية', mer: '🌊 بحر هائج', feu: '🔥 خطر الحرائق' },
-  kab: { neige: '❄️ Adfel', orage: '⛈️ Ajajiḥ', pluie: '🌧️ Ageffur aṭas', vent: '💨 Aḍu iǧehden', canicule: '🔥 Ẓẓɣel', gel: '🧊 Agris', sable: '🌪️ Aḍu n yijdi', mer: '🌊 Lebḥer yerfa', feu: '🔥 Ugur n tmes' },
+  fr: { neige: '❄️ Neige', orage: '⛈️ Orages', pluie: '🌧️ Fortes pluies', vent: '💨 Rafales violentes', canicule: '🔥 Canicule', gel: '🧊 Gel', sable: '🌪️ Vent de sable', mer: '🌊 Mer forte', feu: '🔥 Risque de feu', brouillard: '🌫️ Brouillard', autre: '⚠️ Alerte météo' },
+  ar: { neige: '❄️ ثلوج متوقعة', orage: '⛈️ عواصف رعدية', pluie: '🌧️ أمطار غزيرة', vent: '💨 رياح قوية', canicule: '🔥 حرارة شديدة', gel: '🧊 صقيع', sable: '🌪️ رياح رملية', mer: '🌊 بحر هائج', feu: '🔥 خطر الحرائق', brouillard: '🌫️ ضباب', autre: '⚠️ تنبيه جوي' },
+  kab: { neige: '❄️ Adfel', orage: '⛈️ Ajajiḥ', pluie: '🌧️ Ageffur aṭas', vent: '💨 Aḍu iǧehden', canicule: '🔥 Ẓẓɣel', gel: '🧊 Agris', sable: '🌪️ Aḍu n yijdi', mer: '🌊 Lebḥer yerfa', feu: '🔥 Ugur n tmes', brouillard: '🌫️ Agu', autre: '⚠️ Alɣu' },
 };
 const W: Record<string, { level: Record<string, string>; from: string; to: string; lvl: string; soon: string; end: string; endBody: string }> = {
   fr: { level: { jaune: 'jaune', orange: 'orange', rouge: 'rouge' }, from: 'À partir de', to: 'jusqu’à', lvl: 'vigilance', soon: 'Dans moins de 2 h', end: 'Fin d’alerte', endBody: 'Le phénomène est terminé ou n’est plus prévu.' },
@@ -23,11 +24,11 @@ const W: Record<string, { level: Record<string, string>; from: string; to: strin
 };
 const day = (iso: string) => { const d = new Date(iso + ':00Z'); return `${d.getUTCDate()}/${d.getUTCMonth() + 1} ${iso.slice(11, 13)}h`; };
 type Phase = 'annonce' | 'imminent' | 'fin';
-function texts(a: { type: string; level: string; start: string; end: string; value?: number }, lang: string, place: string, phase: Phase) {
+function texts(a: { type: string; level: string; start: string; end: string; value?: number; official?: boolean }, lang: string, place: string, phase: Phase) {
   const w = W[lang] ?? W.fr, t = TITLES[lang] ?? TITLES.fr;
   const name = t[a.type] ?? a.type;
   if (phase === 'fin') return { title: `✅ ${w.end} · ${place}`, body: `${name.replace(/^\S+\s/, '')} · ${w.endBody}` };
-  const lvl = `${w.lvl} ${w.level[a.level] ?? a.level}`, val = a.value !== undefined && a.value !== null ? ` · ${a.value}` : '';
+  const lvl = `${w.lvl} ${w.level[a.level] ?? a.level}${a.official ? (lang === 'ar' ? ' · الأرصاد الجوية (رسمي)' : ' · officiel Météo Algérie') : ''}`, val = a.value !== undefined && a.value !== null ? ` · ${a.value}` : '';
   if (phase === 'imminent') return { title: `⏰ ${name} · ${place}`, body: `${w.soon} (${a.start.slice(11, 13)}h → ${day(a.end)}) · ${lvl}${val}` };
   return { title: `${name} · ${place}`, body: `${w.from} ${day(a.start)} ${w.to} ${day(a.end)} · ${lvl}${val}` };
 }
@@ -107,7 +108,6 @@ export async function unregister(env: Env, id: string) {
 
 type AlertsFor = (lat: number, lon: number) => Promise<Alert[]>;
 
-/** Cron : calcule les alertes par cellule et notifie chaque appareil une seule fois par alerte et niveau. */
 /**
  * Alertes par appareil, en 3 temps : annonce (et aggravation de niveau), rappel moins de 2 h avant le début, fin d'alerte.
  * Une seule notification par appareil et par phénomène, même si plusieurs de ses zones sont concernées.
@@ -118,60 +118,82 @@ export async function runAlerts(env: Env, alertsFor: AlertsFor) {
   const keys = await vapid(env);
   const run = Math.floor(Date.now() / 1000);
   const nowLocal = new Date(Date.now() + 3600e3).toISOString().slice(0, 16); // heure d'Algérie, même format que les alertes
+  const rank = (l: string) => ['jaune', 'orange', 'rouge'].indexOf(l);
+  const overlap = (a: { start: string; end: string }, b: { start: string; end: string }) => a.start <= b.end && b.start <= a.end;
+  const official = await activeOnm(env).catch(() => []);
+  // Alertes déjà suivies : un phénomène en cours garde son identifiant (son début « glisse » avec l'heure, et change de date à minuit)
+  const known = new Map<string, { alert_id: string; type: string; start_at: string; end_at: string }[]>();
+  for (const s of (await env.DB.prepare('SELECT device_id, alert_id, type, start_at, end_at FROM alert_state').all<any>()).results)
+    (known.get(s.device_id) ?? known.set(s.device_id, []).get(s.device_id)!).push(s);
   // 1) regrouper par appareil : phénomène -> niveau max, période la plus large, zones concernées
-  const per = new Map<string, { t: Target; alerts: Map<string, Alert & { places: string[] }> }>();
+  type Item = Alert & { places: string[]; official?: boolean };
+  const per = new Map<string, { t: Target; alerts: Item[] }>();
+  let failed = 0;
   for (const c of cells) {
-    const alerts = await alertsFor(c.lat, c.lon).catch(() => [] as Alert[]);
+    const model = await alertsFor(c.lat, c.lon).catch(() => { failed++; return [] as Alert[]; });
+    const off = official.filter((o) => o.poly && o.poly.length > 2 && inPoly(c.lat, c.lon, o.poly))
+      .map((o) => ({ id: '', type: o.type, level: o.level, title: '', message: '', start: o.start, end: o.end, prob: 100, official: true }) as unknown as Item);
+    const alerts: (Alert & { official?: boolean })[] = [...off, ...model]; // l'officiel d'abord : il prime sur notre calcul
     if (!alerts.length) continue;
     const { results: targets } = await env.DB.prepare(
       `SELECT z.device_id, z.name, d.kind, d.endpoint, d.p256dh, d.auth, d.lang, d.sea
        FROM zone z JOIN device d ON d.id = z.device_id WHERE z.gh5 = ?`).bind(c.gh5).all<Target & { name: string }>();
     for (const t of targets) {
-      const e = per.get(t.device_id) ?? { t, alerts: new Map() };
+      const e = per.get(t.device_id) ?? { t, alerts: [] };
       per.set(t.device_id, e);
       for (const a of alerts) {
         if (a.type === ('mer' as string) && !t.sea) continue; // mer forte : seulement si l'utilisateur l'a demandé (pêche, plage)
-        const k = `${a.type}-${a.start.slice(0, 10)}`;
-        const cur = e.alerts.get(k);
-        const rank = (l: string) => ['jaune', 'orange', 'rouge'].indexOf(l);
-        if (!cur) e.alerts.set(k, { ...a, id: k, places: [t.name] });
-        else {
-          if (!cur.places.includes(t.name)) cur.places.push(t.name);
-          if (rank(a.level) > rank(cur.level)) { cur.level = a.level; cur.value = a.value; }
-          if (a.start < cur.start) cur.start = a.start;
-          if (a.end > cur.end) cur.end = a.end;
-        }
+        const cur = e.alerts.find((x) => x.type === a.type && overlap(x, a));
+        if (!cur) { e.alerts.push({ ...a, places: [t.name] }); continue; }
+        if (cur.official && !a.official) continue; // même phénomène déjà annoncé par Météo Algérie
+        if (a.official) cur.official = true;
+        if (!cur.places.includes(t.name)) cur.places.push(t.name);
+        if (rank(a.level) > rank(cur.level)) { cur.level = a.level; cur.value = a.value; }
+        if (a.start < cur.start) cur.start = a.start;
+        if (a.end > cur.end) cur.end = a.end;
       }
     }
   }
+  for (const [dev, e] of per) {
+    const used = new Set<string>();
+    for (const a of e.alerts) {
+      const k = (known.get(dev) ?? []).find((x) => x.type === a.type && !used.has(x.alert_id) && overlap({ start: x.start_at, end: x.end_at }, a));
+      if (k && k.start_at < a.start) a.start = k.start_at;
+      a.id = k?.alert_id ?? `${a.type}-${a.start.slice(0, 10)}`;
+      if (used.has(a.id)) a.id = `${a.type}-${a.start}`;
+      used.add(a.id);
+    }
+  }
   let sent = 0, dead = 0;
-  const send = async (t: Target, key: string, phase: Phase, a: { type: string; level: string; start: string; end: string; value?: number }, place: string) => {
+  const send = async (t: Target, key: string, phase: Phase, a: { type: string; level: string; start: string; end: string; value?: number; official?: boolean }, place: string) => {
     const ins = await env.DB.prepare('INSERT OR IGNORE INTO sent (device_id, alert_key, sent_at) VALUES (?,?,?)').bind(t.device_id, key, run).run();
-    if (!ins.meta.changes) return; // déjà envoyé
+    if (!ins.meta.changes) return false; // déjà envoyé
     const { title, body } = texts(a, t.lang, place, phase);
     const status = await deliver(env, keys, t, title, body, a.type + '-' + a.start.slice(0, 10), phase !== 'fin' && a.level !== 'jaune');
     await logNotif(env, phase === 'annonce' ? 'alerte' : phase, a.type, a.level, status, t.device_id);
     if (status === 200 || status === 201) sent++;
     else if (status === 404 || status === 410) { dead++; await unregister(env, t.device_id); }
     else await env.DB.prepare('DELETE FROM sent WHERE device_id = ? AND alert_key = ?').bind(t.device_id, key).run(); // réessai au prochain passage
+    return true;
   };
   // 2) annonces et rappels
   for (const { t, alerts } of per.values()) {
-    for (const a of alerts.values()) {
+    for (const a of alerts) {
       const place = a.places.slice(0, 3).join(', ');
       await env.DB.prepare(`INSERT INTO alert_state (device_id, alert_id, type, level, place, start_at, end_at, seen) VALUES (?,?,?,?,?,?,?,?)
         ON CONFLICT(device_id, alert_id) DO UPDATE SET level = excluded.level, place = excluded.place, start_at = excluded.start_at, end_at = excluded.end_at, seen = excluded.seen`)
         .bind(t.device_id, a.id, a.type, a.level, place, a.start, a.end, run).run();
       if (a.end <= nowLocal) continue;
-      await send(t, `${a.id}:${a.level}`, 'annonce', a, place);
+      const told = await send(t, `${a.id}:${a.level}`, 'annonce', a, place);
       const mins = (Date.parse(a.start + ':00Z') - Date.parse(nowLocal + ':00Z')) / 60e3;
-      if (mins > 0 && mins <= 150) await send(t, `${a.id}:imminent`, 'imminent', a, place);
+      if (!told && mins > 0 && mins <= 120) await send(t, `${a.id}:imminent`, 'imminent', a, place);
     }
   }
+  // (si une prévision n'a pas pu être calculée, on n'annonce pas de fin sur la seule absence d'alerte)
   // 3) fins d'alerte : annoncées, plus prévues (ou terminées), jamais en jaune seul
   const { results: gone } = await env.DB.prepare(
     `SELECT s.*, d.kind, d.endpoint, d.p256dh, d.auth, d.lang FROM alert_state s JOIN device d ON d.id = s.device_id
-     WHERE s.seen < ? OR s.end_at <= ?`).bind(run, nowLocal).all<any>();
+     WHERE (s.seen < ? AND ? = 0) OR s.end_at <= ?`).bind(run, failed, nowLocal).all<any>();
   for (const g of gone) {
     if (g.level !== 'jaune' && g.start_at <= nowLocal) // seulement si le phénomène avait commencé
       await send(g, `${g.alert_id}:fin`, 'fin', { type: g.type, level: g.level, start: g.start_at, end: g.end_at }, g.place);
