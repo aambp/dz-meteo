@@ -1,21 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#22407f"/>
-      <stop offset="1" stop-color="#15254a"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <g fill="#2aa39c">
-    <circle cx="300" cy="196" r="78"/>
-    <g stroke="#2aa39c" stroke-width="22" stroke-linecap="round">
-      <line x1="300" y1="70" x2="300" y2="96"/>
-      <line x1="411" y1="196" x2="437" y2="196"/>
-      <line x1="389" y1="107" x2="407" y2="89"/>
-      <line x1="389" y1="285" x2="407" y2="303"/>
-      <line x1="211" y1="107" x2="193" y2="89"/>
-    </g>
-  </g>
-  <path d="M150 372h214a62 62 0 0 0 0-124 88 88 0 0 0-168-14 70 70 0 0 0-46 138z" fill="#ffffff"/>
-  <text x="256" y="452" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="72" fill="#ffffff" letter-spacing="6">DZ</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#2f56a8"/><stop offset="1" stop-color="#13224a"/></linearGradient>
+<linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd766"/><stop offset="1" stop-color="#ff9f2e"/></linearGradient>
+<linearGradient id="cl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d7e6fb"/></linearGradient>
+<linearGradient id="te" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3cc4bb"/><stop offset="1" stop-color="#1f8780"/></linearGradient>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2f66"/><stop offset=".75" stop-color="#3f6cc0"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#bg)"/><path d="M68.7 243.1L96.2 225.3L125.3 224.8L130.9 216.9L147.2 204.9L157.4 201.2L159.5 196.9L157.1 190.1L159.4 182.0L171.0 178.8L173.8 172.2L199.4 172.4L202.9 170.7L205.1 163.7L197.9 154.8L193.7 119.9L185.6 111.9L200.8 106.3L208.5 98.2L218.8 94.3L225.5 94.8L232.1 88.3L245.5 82.2L271.2 80.2L278.5 75.8L312.7 74.0L322.4 78.6L343.1 70.0L350.5 73.1L356.5 70.0L368.0 74.7L382.5 73.0L378.3 79.3L375.9 96.0L379.1 108.3L376.3 118.0L364.7 132.6L363.5 138.5L367.7 149.2L376.7 157.6L378.7 164.6L390.2 172.7L399.1 210.8L398.0 216.8L403.1 227.3L405.5 284.3L399.5 291.2L399.3 297.9L407.7 310.8L411.6 324.3L436.2 333.3L443.3 348.6L361.1 403.5L331.2 432.2L286.7 442.0L282.3 438.1L283.5 428.4L280.7 423.3L269.0 419.0L265.0 415.0L258.4 414.7L254.4 408.9L246.9 405.6L246.4 399.4L243.8 395.6L68.7 270.6L68.7 243.1Z" fill="url(#te)" stroke="#7fe3dc" stroke-width="5" stroke-linejoin="round"/><circle cx="302" cy="206" r="70" fill="url(#sun)"/><g transform="translate(124 212) scale(0.82)"><path fill="url(#cl)" d="M66 190a66 66 0 0 1-8-131.500a92 92 0 0 1 174-6.500a70 70 0 0 1 2 138z"/></g></svg>
