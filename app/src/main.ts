@@ -675,6 +675,7 @@ function showTab(name: string) {
   tick();
   pauseFx(name === 'map' || name === 'vig');
   for (const n of ['weather', 'vig', 'sea', 'map', 'more']) $(`tab-${n}`).hidden = n !== name;
+  document.body.dataset.tab = name;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === name));
   if (name === 'map') { initMap(); loadReports().then(drawLayer); }
   if (name === 'vig') {

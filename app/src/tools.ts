@@ -24,6 +24,7 @@ export function initTools(c: ToolsCtx) {
   ctx = c;
   document.querySelectorAll<HTMLDetailsElement>('details.tool').forEach((d) => d.addEventListener('toggle', () => { if (d.open) load(d.dataset.tool!); }));
   document.getElementById('ask-form')!.addEventListener('submit', (e) => { e.preventDefault(); askQ(); });
+  initAsk();
   document.getElementById('route-go')!.addEventListener('click', routeGo);
   document.getElementById('cmp-go')!.addEventListener('click', compare);
   document.getElementById('sum-hour')!.addEventListener('change', saveSummary);
@@ -53,15 +54,45 @@ async function load(tool: string) {
 }
 
 // ---------- Assistant ----------
+// ---------- Assistant (robot flottant, fenêtre de discussion) ----------
+const SUGG: Record<string, string[]> = {
+  fr: ['Je prends un parapluie demain ?', 'Quel temps ce week-end ?', 'La route de Tikjda est praticable ?', 'Bonne journée pour la plage ?'],
+  ar: ['هل آخذ مظلة غداً؟', 'كيف الطقس في نهاية الأسبوع؟', 'هل الطريق إلى تيكجدة سالك؟', 'هل اليوم مناسب للشاطئ؟'],
+  kab: ['Ad awiɣ tasiwant azekka ?', 'Amek ara tili tagnawt taggara n ddurt ?', 'Abrid n Tikjda yeldi ?', 'Ass-a yelha i lebḥer ?'],
+};
+function openAsk() {
+  const d = document.getElementById('askdlg') as HTMLDialogElement;
+  const c = ctx.city();
+  document.getElementById('ask-place')!.textContent = c ? ' · ' + c.name : '';
+  const out = document.getElementById('ask-a')!;
+  if (!out.children.length) out.innerHTML = `<div class="bub bot">${esc(t('ask_hello'))}</div>`;
+  document.getElementById('ask-sugg')!.innerHTML = (SUGG[getLang()] ?? SUGG.fr).map((q) => `<button type="button">${esc(q)}</button>`).join('');
+  d.showModal();
+  if (matchMedia('(pointer:fine)').matches) (document.getElementById('ask-q') as HTMLInputElement).focus();
+}
+function initAsk() {
+  document.getElementById('ask-fab')!.addEventListener('click', () => {  openAsk(); });
+  document.getElementById('ask-close')!.addEventListener('click', () => (document.getElementById('askdlg') as HTMLDialogElement).close());
+  document.getElementById('askdlg')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) (e.currentTarget as HTMLDialogElement).close(); });
+  document.getElementById('ask-sugg')!.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button'); if (!b) return;
+    (document.getElementById('ask-q') as HTMLInputElement).value = b.textContent ?? ''; askQ();
+  });
+}
 async function askQ() {
   const c = ctx.city(); const inp = document.getElementById('ask-q') as HTMLInputElement, out = document.getElementById('ask-a')!;
   const q = inp.value.trim();
   if (!c || q.length < 3) return;
-  out.innerHTML = '<div class="skel s3"></div>';
+  inp.value = '';
+  document.getElementById('ask-sugg')!.innerHTML = '';
+  out.insertAdjacentHTML('beforeend', `<div class="bub me">${esc(q)}</div><div class="bub bot wait"><i></i><i></i><i></i></div>`);
+  const w = out.lastElementChild as HTMLElement;
+  out.scrollTop = out.scrollHeight;
   try {
     const r = await ctx.api<{ answer: string }>('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, lat: c.lat, lon: c.lon, lang: getLang(), place: c.name }) });
-    out.innerHTML = `<div class="answer">${esc(r.answer)}</div>`;
-  } catch (e) { out.innerHTML = `<p class="muted small">${esc(String((e as Error).message))}</p>`; }
+    w.classList.remove('wait'); w.textContent = r.answer;
+  } catch (e) { w.classList.remove('wait'); w.classList.add('err'); w.textContent = String((e as Error).message); }
+  out.scrollTop = out.scrollHeight;
 }
 
 // ---------- Résumé quotidien ----------
