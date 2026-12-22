@@ -1,7 +1,7 @@
 # Fiche Google Play — DZ Météo
 
 **Nom** : DZ Météo
-**Catégorie** : Météo · **Contact** : aam@amn-conseil.fr
+**Catégorie** : Météo · **Contact** : contact@amn-conseil.fr
 **Confidentialité** : https://meteo.amn-conseil.fr/confidentialite.html
 
 ## FR
