@@ -976,17 +976,31 @@ if (NATIVE) App.addListener('resume', () => { checkApkUpdate(); });
 initFx(() => tick(true));
 initTools({ api, city: () => cities[current], cities: () => cities, forecast: () => last, get, set, onSummaryChange: () => { if (notifOn) doPushSync(true); else toast(t('zones_off')); } });
 
+// Animation d'ouverture : environ 3 s, un toucher la passe ; les prévisions se chargent pendant ce temps
+let endSplash: () => void = () => {};
+const splashDone = new Promise<void>((done) => {
+  const sp = document.getElementById('splash');
+  if (!sp) return done();
+  let ended = false;
+  endSplash = () => { if (ended) return; ended = true; sp.classList.add('out'); setTimeout(() => { sp.remove(); done(); }, 450); };
+  sp.addEventListener('click', () => endSplash());
+  sp.querySelector('.slogan')!.addEventListener('animationend', () => setTimeout(endSplash, 350));
+  setTimeout(endSplash, matchMedia('(prefers-reduced-motion: reduce)').matches ? 700 : 4500); // sécurité
+});
+
 load().then(async () => {
   setFxEnabled((await get('fx_on')) !== '0');
   ($('fxtoggle') as HTMLInputElement).checked = (await get('fx_on')) !== '0';
   ($('locktoggle') as HTMLInputElement).checked = (await get('lock_alert')) !== '0';
   $('lockrow').hidden = Capacitor.getPlatform() !== 'android';
   document.querySelectorAll('#langs button').forEach((x) => x.classList.toggle('on', (x as HTMLElement).dataset.lang === getLang()));
-  refresh().finally(() => { const sp = document.getElementById('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); } });
+  refresh();
   // 1) position (sélectionnée si aucune position connue), 2) notifications, 3) mise à jour
   // lien de partage ou de widget : on ouvre ce lieu ; sinon l'appli s'ouvre sur la position
-  if (!(await openLink(NATIVE ? (await App.getLaunchUrl().catch(() => null))?.url : location.href))) await locate(true);
-  else locate(false);
+  const linked = await openLink(NATIVE ? (await App.getLaunchUrl().catch(() => null))?.url : location.href);
+  if (linked) endSplash(); // widget, notification ou partage : tout de suite la météo demandée
+  if (!cities.length) await splashDone; // première ouverture : la demande de position ne coupe pas l'animation
+  await locate(!linked);
   booting = false;
   await doPushSync(false);
   checkApkUpdate();
