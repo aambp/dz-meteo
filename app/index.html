@@ -68,9 +68,6 @@
 
   <!-- Onglet Plus -->
   <main id="tab-more" class="tab" hidden>
-    <details class="card tool" data-tool="ask" open><summary data-i18n="t_ask">Assistant</summary>
-      <form id="ask-form" class="askf"><input id="ask-q" data-i18n-ph="ask_ph" autocomplete="off" /><button data-i18n="ask_btn">Demander</button></form>
-      <div id="ask-a"></div></details>
     <details class="card tool" data-tool="summary"><summary data-i18n="t_summary">Résumé quotidien</summary>
       <div class="kv"><span data-i18n="sum_morning">Le matin à</span><select id="sum-hour"><option value="-1" data-i18n="sum_none">Désactivé</option><option value="6">6 h</option><option value="7">7 h</option><option value="8">8 h</option><option value="9">9 h</option><option value="12">12 h</option></select></div>
       <label class="zone"><input type="checkbox" id="sum-eve" /> <span data-i18n="sum_eve"></span></label></details>
@@ -95,6 +92,9 @@
       <p class="muted small" data-i18n="about"></p>
       <p class="muted small" data-i18n="privacy"></p>
     </section>
+    <details class="card tool" data-tool="ask"><summary data-i18n="t_ask">Assistant</summary>
+      <form id="ask-form" class="askf"><input id="ask-q" data-i18n-ph="ask_ph" autocomplete="off" /><button data-i18n="ask_btn">Demander</button></form>
+      <div id="ask-a"></div></details>
   </main>
 
   <nav class="tabs" id="tabs">
