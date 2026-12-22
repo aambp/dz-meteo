@@ -1,7 +1,7 @@
 # Logo DZ Météo : génère toutes les déclinaisons (site, Android, iOS, Google Play). pip install shapely pillow ; rsvg-convert
-import json,math,subprocess,os,glob,io
+import re,json,math,subprocess,os,glob,io
 ROOT=os.path.abspath(os.path.dirname(__file__)+'/../..')
-from shapely.geometry import shape
+from shapely.geometry import shape,Polygon,Point
 from shapely.ops import unary_union
 from PIL import Image,ImageDraw,ImageFont
 g=json.load(open(ROOT+'/app/public/wilayas.geojson'))
@@ -12,17 +12,36 @@ def dz(cx,cy,h):
     P=[(x*math.cos(math.radians(28)),-y) for x,y in u.exterior.coords]
     xs,ys=zip(*P);s=h/(max(ys)-min(ys));mx=(max(xs)+min(xs))/2;my=(max(ys)+min(ys))/2
     return 'M'+'L'.join(f'{cx+(x-mx)*s:.1f} {cy+(y-my)*s:.1f}' for x,y in P)+'Z'
-D='''<defs>
-<linearGradient id="bg" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#2f56a8"/><stop offset="1" stop-color="#13224a"/></linearGradient>
-<linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd766"/><stop offset="1" stop-color="#ff9f2e"/></linearGradient>
-<linearGradient id="cl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d7e6fb"/></linearGradient>
-<linearGradient id="te" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3cc4bb"/><stop offset="1" stop-color="#1f8780"/></linearGradient>
-<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2f66"/><stop offset=".75" stop-color="#3f6cc0"/></linearGradient></defs>'''
 def cloud(x,y,s,f='url(#cl)'): # boîte 300x190
     return f'<g transform="translate({x} {y}) scale({s})"><path fill="{f}" d="M66 190a66 66 0 0 1-8-131.500a92 92 0 0 1 174-6.500a70 70 0 0 1 2 138z"/></g>'
-
-ART=f'<path d="{dz(256,256,372)}" fill="url(#te)" stroke="#7fe3dc" stroke-width="5" stroke-linejoin="round"/><circle cx="302" cy="206" r="70" fill="url(#sun)"/>'+cloud(124,212,.82)
-MONO=f'<defs><mask id="m"><rect width="512" height="512" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="26">'+'<circle cx="302" cy="206" r="70"/>'+cloud(124,212,.82,'#000')+f'</g></mask></defs><path d="{dz(256,256,372)}" fill="#fff" mask="url(#m)"/><circle cx="302" cy="206" r="70" fill="#fff"/><g stroke="#000" stroke-width="0">'+cloud(124,212,.82,'#fff')+'</g>'
+H=400
+d=dz(256,256,H); M=Polygon([tuple(map(float,p.split())) for p in re.findall(r'[-\d.]+ [-\d.]+',d)])
+# contour lissé, moderne
+def smooth(P,r): return P.buffer(r).buffer(-2*r).buffer(r)
+G=smooth(M,9).simplify(.6)
+def curve(P):
+    c=list(P.exterior.coords)[:-1]; n=len(c); m=lambda a,b:((a[0]+b[0])/2,(a[1]+b[1])/2)
+    st=m(c[-1],c[0]); o=f'M{st[0]:.1f} {st[1]:.1f}'
+    for i in range(n): e=m(c[i],c[(i+1)%n]); o+=f'Q{c[i][0]:.1f} {c[i][1]:.1f} {e[0]:.1f} {e[1]:.1f}'
+    return o+'Z'
+gd=curve(G); sx,sy=302,196
+D='''<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b6fe0"/><stop offset=".55" stop-color="#22418f"/><stop offset="1" stop-color="#121f47"/></linearGradient>
+<linearGradient id="te" x1=".2" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#5fe6d6"/><stop offset=".5" stop-color="#2aa39c"/><stop offset="1" stop-color="#15706f"/></linearGradient>
+<radialGradient id="sg" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#fff2a8"/><stop offset=".4" stop-color="#ffd03d"/><stop offset="1" stop-color="#ff8a1c"/></radialGradient>
+<radialGradient id="hl"><stop offset=".4" stop-color="#ffe88a" stop-opacity=".9"/><stop offset=".68" stop-color="#ffd24a" stop-opacity=".4"/><stop offset="1" stop-color="#ffd24a" stop-opacity="0"/></radialGradient>
+<linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#dcebff" stop-opacity=".86"/></linearGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="14"/></filter>
+<filter id="s2" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="7"/></filter>
+<clipPath id="k"><path d="'''+gd+'''"/></clipPath></defs>'''
+RAYS=lambda c,w=7:f'<g stroke="{c}" stroke-width="{w}" stroke-linecap="round">'+''.join(f'<path d="M{sx+68*math.cos(a):.1f} {sy+68*math.sin(a):.1f}L{sx+82*math.cos(a):.1f} {sy+82*math.sin(a):.1f}"/>' for a in [math.pi*i/8 for i in range(16)])+'</g>'
+CL=lambda f:cloud(166,240,.62,f)
+assert G.contains(Point(sx,sy).buffer(84)) # le soleil et ses rayons tiennent dans la carte
+ART=(f'<path d="{gd}" transform="translate(0 16)" fill="#060d24" opacity=".5" filter="url(#sh)"/><path d="{gd}" fill="url(#te)"/>'
+ f'<circle cx="{sx}" cy="{sy}" r="100" fill="url(#hl)" clip-path="url(#k)"/>'+RAYS('#fff0a0')+f'<circle cx="{sx}" cy="{sy}" r="54" fill="url(#sg)"/>'
+ '<g transform="translate(0 9)" opacity=".45" filter="url(#s2)" clip-path="url(#k)">'+CL('#0b4a52')+'</g>'+CL('url(#cg)'))
+MONO=(f'<defs><mask id="m"><rect width="512" height="512" fill="#fff"/><circle cx="{sx}" cy="{sy}" r="54" fill="#000"/>'+RAYS('#000',9)+'<g stroke="#000" stroke-width="30">'+CL('#000')+'</g></mask>'
+ '<mask id="m2"><rect width="512" height="512" fill="#fff"/><g stroke="#000" stroke-width="30">'+CL('#000')+f'</g></mask></defs><path d="{gd}" fill="#fff" mask="url(#m)"/>'+CL('#fff')+f'<circle cx="{sx}" cy="{sy}" r="40" fill="#fff" mask="url(#m2)"/>')
 def svg(b,w=512,h=512): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}">{D}{b}</svg>'
 def png(b,out,W,H=None,vb=(512,512),alpha=True):
     r=subprocess.run(['rsvg-convert','-w',str(W),'-h',str(H or W)],input=svg(b,*vb).encode(),capture_output=True,check=True).stdout

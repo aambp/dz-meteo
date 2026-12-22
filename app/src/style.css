@@ -169,17 +169,17 @@ body { background: transparent !important; }
 #splash > * { position: relative; } #splash svg { overflow: visible; transition: transform .5s ease-in; }
 #splash.out { opacity: 0; pointer-events: none; } #splash.out svg { transform: scale(1.35); }
 /* Ouverture (3 s) : le contour de l'Algérie se trace, le pays se colore, le soleil se lève, le nuage arrive, puis le nom */
-.sp-line { stroke-dasharray: 1; animation: spDraw 1.1s ease-in-out .1s both; }
+.sp-line { stroke-dasharray: 1; animation: spDraw 1.1s ease-in-out .1s both, spGone .6s ease 1.3s forwards; }
 .sp-fill { animation: spFade .7s ease .85s both; }
 .sp-sun { animation: spSun .8s cubic-bezier(.2,1.3,.4,1) 1.15s both; }
-.sp-rays { transform-origin: 302px 206px; animation: spRays 1.5s ease-out 1.5s both; }
+.sp-halo, .sp-rays { transform-origin: 302px 196px; } .sp-rays { animation: spRays .9s cubic-bezier(.2,.9,.3,1.2) 1.6s both; } .sp-halo { animation: spHalo .8s ease 1.5s both; }
 .sp-cloud { animation: spCloud .75s cubic-bezier(.2,.9,.3,1) 1.55s both; }
 #splash b { animation: spUp .5s ease 1.95s both; } #splash .slogan { animation: spUp .5s ease 2.2s both; }
 @keyframes spFade { from { opacity: 0; } } @keyframes spDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes spSun { from { transform: translateY(130px); opacity: 0; } 40% { opacity: 1; } }
-@keyframes spRays { from { transform: rotate(-60deg) scale(.6); opacity: 0; } 35%, 65% { opacity: 1; } to { transform: rotate(25deg) scale(1); opacity: 0; } }
+@keyframes spRays { from { transform: rotate(-67.5deg) scale(.6); opacity: 0; } } @keyframes spHalo { from { transform: scale(.4); opacity: 0; } } @keyframes spGone { to { stroke-opacity: 0; } }
 @keyframes spCloud { from { transform: translateX(-170px); opacity: 0; } } @keyframes spUp { from { transform: translateY(16px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #splash *, #splash::before { animation: none !important; } .sp-rays { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #splash *, #splash::before { animation: none !important; } .sp-line { stroke-opacity: 0; } }
 @keyframes pop { from { transform: scale(.92); } to { transform: scale(1.05); } }
 
 /* v0.6 : mer et plages */
