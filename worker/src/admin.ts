@@ -70,7 +70,7 @@ export async function logCron(env: Env, step: string, ms: number, info: unknown)
 export async function stats(env: Env) {
   const now = Math.floor(Date.now() / 1000);
   const q = (sql: string, ...b: unknown[]) => env.DB.prepare(sql).bind(...b);
-  const [counts, platforms, versions, langs, wilayas, countries, dau, online, notifs, notifTypes, cron, push, zones, reports, vig, stations, scores, recent] = await env.DB.batch([
+  const [counts, platforms, versions, langs, wilayas, countries, dau, online, notifs, notifTypes, cron, push, zones, reports, vig, stations, scores, recent, opens] = await env.DB.batch([
     q(`SELECT (SELECT COUNT(*) FROM client) total,
        (SELECT COUNT(*) FROM client WHERE last_seen > ?) online,
        (SELECT COUNT(*) FROM client WHERE last_seen > ?) d1,
@@ -99,6 +99,7 @@ export async function stats(env: Env) {
     q('SELECT (SELECT COUNT(*) FROM station WHERE lat <> 0) located, (SELECT COUNT(*) FROM obs WHERE ts > ?) obs24, (SELECT MAX(ts) FROM obs) lastobs', now - 86400),
     q('SELECT model, ROUND(AVG(mae), 2) mae, SUM(n) n FROM score GROUP BY model ORDER BY mae'),
     q('SELECT ts, kind, type, level, status FROM notif_log ORDER BY ts DESC LIMIT 20'),
+    q('SELECT type k, SUM(n) n FROM notif_open WHERE day >= ? GROUP BY type ORDER BY n DESC', new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)),
   ]);
   const W = new Map(WILAYAS.map(([c, n, , a, o]) => [c, { name: n, lat: a, lon: o }]));
   return {
@@ -106,7 +107,7 @@ export async function stats(env: Env) {
     platforms: platforms.results, versions: versions.results, langs: langs.results, countries: countries.results,
     wilayas: wilayas.results.map((w: any) => ({ ...w, ...W.get(w.k) })),
     dau: dau.results, online: online.results,
-    notifs: notifs.results, notifTypes: notifTypes.results, recentNotifs: recent.results,
+    notifs: notifs.results, notifTypes: notifTypes.results, recentNotifs: recent.results, opens: opens.results,
     cron: cron.results, push: push.results, zones: zones.results[0], reports: reports.results, vigilance: vig.results,
     stations: stations.results[0], scores: scores.results,
   };

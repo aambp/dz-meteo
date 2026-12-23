@@ -300,3 +300,9 @@ html, body { touch-action: pan-x pan-y; }
 .achev { font-size: 18px; transition: transform .25s ease; } .asum[aria-expanded=true] .achev { transform: rotate(180deg); }
 .alist { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .28s ease, visibility .28s; }
 .alist > div { overflow: hidden; min-height: 0; } .asum[aria-expanded=true] + .alist { grid-template-rows: 1fr; visibility: visible; }
+
+/* Réglages des notifications */
+#notifdlg h3 { font-size: 14px; margin: 16px 0 8px; } #notifdlg .oscroll { overflow-y: auto; } .nmain { border-top: 0; font-size: 16px; } .nmain input { width: 22px; height: 22px; }
+.nseg { margin: 0; } .ntypes { display: flex; flex-wrap: wrap; gap: 8px; }
+.ntypes button { border: 1px solid #3a5088; background: transparent; color: var(--muted, #9fb2dd); border-radius: 999px; padding: 8px 12px; font-size: 13.5px; opacity: .65; }
+.ntypes button.on { background: var(--teal); border-color: var(--teal); color: #fff; opacity: 1; }

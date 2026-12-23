@@ -1,2 +1,3 @@
-• Izem, l'assistant météo, est là dès la première ouverture et vous demande votre ville
-• Accueil de nuit : plus de soleil avant le lever du jour
+• Moins de notifications : seules les vigilances officielles orange et rouges sont envoyées par défaut
+• Nouvel écran « Mes notifications » (cloche) : choisissez les phénomènes, les lieux et le résumé quotidien
+• Izem, l'assistant météo, est là dès la première ouverture

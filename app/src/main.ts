@@ -431,12 +431,20 @@ function renderZones() {
   const z = alertZones();
   const on = new Set(z.map((x) => x.name));
   const full = z.length >= MAX_ZONES;
-  $('zones').innerHTML = !notifOn ? `<p class="muted small">${t('zones_off')}</p>` :
-    cities.map((c, i) => `
+  ($('notif-on') as HTMLInputElement).checked = notifOn;
+  $('nopts').hidden = !notifOn;
+  document.querySelectorAll<HTMLElement>('#nlevel button').forEach((b) => b.classList.toggle('on', (b.dataset.all === '1') === allOn));
+  $('nlevel-note').textContent = t(allOn ? 'all_alerts_note' : 'ess_note');
+  $('ntypes').innerHTML = NTYPES.map((k) => { const v = k === 'mer' ? seaOn : !muted.has(k); return `<button type="button" data-t="${k}" class="${v ? 'on' : ''}" aria-pressed="${v}">${t(('a_' + k) as any)}</button>`; }).join('');
+  $('zones').innerHTML = cities.map((c, i) => `
       <label class="zone"><input type="checkbox" data-z="${i}" ${c.gps ? 'checked disabled' : on.has(c.name) ? 'checked' : ''} ${!on.has(c.name) && full ? 'disabled' : ''}/>
-      ${c.gps ? '📍 ' : ''}${esc(c.name)}</label>`).join('') + `<p class="muted small">${t('zones_note')}</p>
-      <label class="zone"><input type="checkbox" id="sea-alerts" ${seaOn ? 'checked' : ''}/> ${esc(t('sea_alerts'))}</label><p class="muted small">${esc(t('sea_alerts_note'))}</p>`;
+      ${c.gps ? '📍 ' : ''}${esc(c.name)}</label>`).join('') + `<p class="muted small">${t(cities.length ? 'zones_note' : 'n_noplace')}</p>`;
 }
+const NTYPES = ['neige', 'pluie', 'orage', 'vent', 'canicule', 'gel', 'sable', 'feu', 'mer'];
+let muted = new Set<string>(); // phénomènes refusés
+get('muted').then((v) => { muted = new Set((v ?? '').split(',').filter(Boolean)); });
+let allOn = false;
+get('all_alerts').then((v) => { allOn = v === '1'; });
 let seaOn = false;
 get('sea_alerts').then((v) => { seaOn = v === '1'; });
 
@@ -484,7 +492,7 @@ async function doPushSync(ask: boolean) {
       const j = sub.toJSON();
       body = { kind: 'web', subscription: { endpoint: j.endpoint, keys: j.keys } };
     }
-    const payload = JSON.stringify({ ...body, id: await get('push_id'), zones: alertZones(), lang: getLang(), summary: await summaryPrefs(), sea: seaOn });
+    const payload = JSON.stringify({ ...body, id: await get('push_id'), zones: alertZones(), lang: getLang(), summary: await summaryPrefs(), sea: seaOn, all: allOn, muted: [...muted] });
     const sig = String(payload.length) + ':' + [...payload].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0);
     const day = new Date().toISOString().slice(0, 10);
     if (!ask && (await get('push_sig')) === `${sig}:${day}`) return; // inchangé aujourd'hui
@@ -845,20 +853,45 @@ $('fxtoggle').addEventListener('change', async (e) => {
   const on = (e.target as HTMLInputElement).checked;
   setFxEnabled(on); await set('fx_on', on ? '1' : '0');
 });
-$('btn-notif').addEventListener('click', async () => {
-  notifOn = !notifOn;
+// ---------- Réglages des notifications (cloche en haut, ou onglet Plus) ----------
+const ndlg = $('notifdlg') as HTMLDialogElement;
+async function openNotif() {
+  tick(); renderZones(); if (!ndlg.open) ndlg.showModal();
+  if (notifOn && !(await get('push_id'))) pushSync(true); // autorisation du téléphone pas encore donnée
+}
+$('btn-notif').addEventListener('click', openNotif);
+$('open-notif').addEventListener('click', openNotif);
+$('notif-close').addEventListener('click', () => ndlg.close());
+ndlg.addEventListener('click', (e) => { if (e.target === ndlg) ndlg.close(); });
+$('notif-on').addEventListener('change', async (e) => {
+  notifOn = (e.target as HTMLInputElement).checked;
   await set('notif_on', notifOn ? '1' : '0');
-  if (notifOn) await pushSync(true);
+  if (notifOn) pushSync(true);
   else {
     const id = await get('push_id');
     if (id) fetch(`${API}/api/push/${id}`, { method: 'DELETE' }).catch(() => {});
     await Preferences.remove({ key: 'push_id' });
   }
-  renderCities();
+  renderCities(); renderZones();
 });
+$('nlevel').addEventListener('click', async (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-all]'); if (!b) return;
+  allOn = b.dataset.all === '1'; tick(); renderZones(); await set('all_alerts', allOn ? '1' : '0'); pushSync(false);
+});
+$('ntypes').addEventListener('click', async (e) => {
+  const k = (e.target as HTMLElement).closest<HTMLElement>('[data-t]')?.dataset.t; if (!k) return;
+  tick();
+  if (k === 'mer') { seaOn = !seaOn; await set('sea_alerts', seaOn ? '1' : '0'); }
+  else { if (muted.has(k)) muted.delete(k); else muted.add(k); await set('muted', [...muted].join(',')); }
+  renderZones(); pushSync(false);
+});
+// Notification touchée : compteur anonyme par type d'alerte
+if (NATIVE) PushNotifications.addListener('pushNotificationActionPerformed', (a) => {
+  const k = a.notification?.data?.k;
+  if (k) fetch(`${API}/api/push/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k }) }).catch(() => {});
+}).catch(() => {});
 $('zones').addEventListener('change', async (e) => {
   const el = e.target as HTMLInputElement;
-  if (el.id === 'sea-alerts') { seaOn = el.checked; await set('sea_alerts', seaOn ? '1' : '0'); pushSync(false); return; }
   const c = cities[+el.dataset.z!];
   if (!c) return;
   c.alert = el.checked;

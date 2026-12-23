@@ -7,7 +7,7 @@
     "deploy": "wrangler deploy",
     "db:init": "wrangler d1 execute dz-meteo --remote --file=schema.sql",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types test/blend.test.ts && npx -y tsx test/onm.test.ts && npx -y tsx test/backup.test.ts"
+    "test": "node --experimental-strip-types test/blend.test.ts && npx -y tsx test/onm.test.ts && npx -y tsx test/backup.test.ts && npx -y tsx test/push.test.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251201.0",

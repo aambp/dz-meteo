@@ -78,3 +78,7 @@ ALTER TABLE device ADD COLUMN sea INTEGER DEFAULT 0;
 CREATE TABLE IF NOT EXISTS onm_alert (id TEXT PRIMARY KEY, sent TEXT, wilaya TEXT, type TEXT, level TEXT, onset TEXT, expires TEXT, data TEXT, poly TEXT, cancelled INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS onm_alert_exp ON onm_alert (expires);
 CREATE TABLE IF NOT EXISTS onm_seen (url TEXT PRIMARY KEY, ts INTEGER);
+-- 0 = essentiel (vigilances officielles orange et rouges), 1 = toutes les alertes
+ALTER TABLE device ADD COLUMN all_alerts INTEGER DEFAULT 0;
+ALTER TABLE device ADD COLUMN muted TEXT DEFAULT ''; -- phénomènes refusés, séparés par des virgules
+CREATE TABLE IF NOT EXISTS notif_open (day TEXT NOT NULL, type TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, type)); -- ouvertures, sans identifiant d'appareil

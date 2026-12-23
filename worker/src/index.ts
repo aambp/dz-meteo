@@ -9,7 +9,7 @@ export interface Env {
   AI?: Ai;
 }
 
-import { register, unregister, runAlerts, vapid, runSummaries } from './push';
+import { register, unregister, runAlerts, vapid, runSummaries, alertTitle, opened } from './push';
 import { agri, fireRisk, health, route, climate, ask, summaryText } from './extras';
 import { nowcastAndSun, airQuality, passes, reportPass, mapData, scoresNear, addReport, listReports } from './features';
 import { WILAYAS } from './wilayas';
@@ -255,7 +255,8 @@ export default {
             temp: f.current.temp, code: f.current.code, prob: f.current.prob, tmin: d?.tmin, tmax: d?.tmax, wind: f.current.wind, time: f.current.time,
             hours: f.hourly.slice(1, 6).map((h) => ({ h: h.time.slice(11, 13), t: Math.round(h.temp ?? 0), c: h.code, p: h.prob })),
             days: f.daily.slice(0, 5).map((x) => ({ d: x.date, lo: x.tmin, hi: x.tmax, c: x.code, p: x.prob })),
-            alerts: f.alerts, updated: f.generated,
+            // rappel sur l'écran verrouillé et les widgets : vigilances officielles orange et rouges seulement
+            alerts: (f.official ?? []).filter((a: any) => a.level !== 'jaune').map((a: any) => ({ id: a.id, type: a.type, level: a.level, title: alertTitle(a.type), start: a.start, end: a.end })), updated: f.generated,
             rain: f.nowcast ? { raining: f.nowcast.raining, start: f.nowcast.start, end: f.nowcast.end, max: f.nowcast.max, steps: f.nowcast.steps.slice(0, 12).map((x: { time: string; mm: number }) => ({ t: x.time.slice(11, 16), mm: x.mm })) } : null,
             sun: f.sun?.[0] ? { rise: f.sun[0].sunrise?.slice(11, 16), set: f.sun[0].sunset?.slice(11, 16) } : null,
           }, 200, ttl);
@@ -286,6 +287,7 @@ export default {
       }
       if (url.pathname === '/api/push/key') return json({ publicKey: (await vapid(env)).publicKey, fcm: !!env.FCM_SERVICE_ACCOUNT }, 200, 3600);
       if (url.pathname === '/api/push/register' && req.method === 'POST') return json(await register(env, await req.json()), 200, 0);
+      if (url.pathname === '/api/push/open' && req.method === 'POST') return json(await opened(env, (await req.json<{ k?: string }>()).k), 200, 0);
       if (url.pathname.startsWith('/api/push/') && req.method === 'DELETE') { await unregister(env, url.pathname.split('/').pop()!); return json({ ok: true }, 200, 0); }
       if (url.pathname === '/api/ping' && req.method === 'POST') return json(await ping(env, req), 200, 0);
       if (url.pathname.startsWith('/admin/api/')) {
@@ -409,6 +411,7 @@ export default {
       await step('surveillance', async () => { const p = await healthCheck(env, errors); return { problems: p.map((x) => x.key), ...(await notifyAdmins(env, p)) }; });
       await env.DB.prepare('DELETE FROM cron_log WHERE ts < ?').bind(Math.floor(Date.now() / 1000) - 7 * 86400).run();
       await env.DB.prepare('DELETE FROM notif_log WHERE ts < ?').bind(Math.floor(Date.now() / 1000) - 90 * 86400).run();
+      await env.DB.prepare('DELETE FROM notif_open WHERE day < ?').bind(new Date(Date.now() - 395 * 864e5).toISOString().slice(0, 10)).run();
       await env.DB.prepare('DELETE FROM active_day WHERE day < ?').bind(new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)).run();
     })());
   },

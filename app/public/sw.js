@@ -1,5 +1,5 @@
 // Service worker : appli disponible hors ligne, dernières prévisions en cache
-const CACHE = 'dzm-v35';
+const CACHE = 'dzm-v36';
 const API_CACHE = 'dzm-api';
 const SHELL = ['/', '/index.html', '/icon.svg?v=3', '/manifest.webmanifest'];
 
@@ -36,10 +36,12 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'DZ Météo', body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'DZ Météo', { body: d.body || '', tag: d.tag, icon: '/icon-192.png', badge: '/icon-192.png', data: { url: d.url || '/' } }));
+  e.waitUntil(self.registration.showNotification(d.title || 'DZ Météo', { body: d.body || '', tag: d.tag, icon: '/icon-192.png', badge: '/icon-192.png', data: { url: d.url || '/', k: d.k } }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const k = e.notification.data && e.notification.data.k;
+  if (k) fetch('/api/push/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k }) }).catch(() => {});
   const url = (e.notification.data && e.notification.data.url) || '/';
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then((cs) => { const c = cs.find((x) => new URL(x.url).pathname.startsWith(url)); return c ? c.focus() : self.clients.openWindow(url); }));
 });
