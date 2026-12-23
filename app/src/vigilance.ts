@@ -30,7 +30,33 @@ export function alertLine(a: VAlert) {
 
 type Api = <T>(p: string) => Promise<T>;
 type Focus = { lat: number; lon: number } | undefined;
+/** Lieu choisi dans la barre des villes : ses alertes officielles et celles calculées par DZ Météo. */
+export type Place = { name: string; lat: number; lon: number; gps?: boolean; dz: boolean; official: OnmAlert[]; own: VAlert[] };
 const el = (id: string) => document.getElementById(id) as HTMLElement;
+
+let pin: L.LayerGroup | null = null;
+let shownAt = '';
+let turn = 0; // un rendu lancé pour une ville précédente est abandonné
+
+const inRing = (x: number, y: number, r: number[][]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+/** Wilaya qui contient le point. */
+const wilayaAt = (f: Focus) => f && shapes?.features.find((x: any) => (x.geometry.type === 'Polygon' ? [x.geometry.coordinates] : x.geometry.coordinates).some((p: number[][][]) => inRing(f.lon, f.lat, p[0])));
+
+/** La carte suit la ville choisie : wilaya entourée et repère ; toute l'Algérie si le lieu est ailleurs. */
+function showPlace(focus: Focus) {
+  pin?.remove(); pin = null;
+  const w = wilayaAt(focus), key = focus ? `${focus.lat},${focus.lon}` : 'dz', first = !shownAt, moved = shownAt !== key;
+  shownAt = key;
+  if (focus) {
+    pin = L.layerGroup().addTo(vmap!);
+    if (w) L.geoJSON(w, { interactive: false, style: { color: '#fff', weight: 2.5, fill: false } }).addTo(pin);
+    L.circleMarker([focus.lat, focus.lon], { radius: 5, color: '#fff', weight: 2, fillColor: '#2aa39c', fillOpacity: 1, interactive: false }).addTo(pin);
+  }
+  if (!moved) return; // même ville : on garde la vue choisie au doigt
+  vmap!.invalidateSize();
+  if (focus) vmap!.setView([focus.lat, focus.lon], 7, { animate: !first });
+  else vmap!.fitBounds([[19, -8.7], [37.2, 12]], { animate: !first });
+}
 
 /** Fond de carte commun aux deux vues ; `level` et `popup` donnent la couleur et le contenu de chaque wilaya. */
 async function paint(level: (code: string) => keyof typeof COLORS, popup: (code: string, name: string) => string, focus: Focus, extra: OnmAlert[] = []) {
@@ -38,7 +64,6 @@ async function paint(level: (code: string) => keyof typeof COLORS, popup: (code:
   if (!vmap) {
     vmap = L.map('vmap', { zoomControl: false, attributionControl: false, minZoom: 4, maxZoom: 9 }).setView([28.5, 2.6], 4.6);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(vmap);
-    if (focus) vmap.setView([focus.lat, focus.lon], 6); else vmap.fitBounds([[19, -8.7], [37.2, 12]]);
   } else setTimeout(() => vmap!.invalidateSize(), 50);
   geo?.remove(); polys?.remove();
   if (shapes) geo = L.geoJSON(shapes, {
@@ -46,6 +71,7 @@ async function paint(level: (code: string) => keyof typeof COLORS, popup: (code:
     onEachFeature: (f: any, layer) => { layer.bindPopup(() => popup(f.properties.city_code, f.properties.name ?? '')); },
   }).addTo(vmap);
   polys = L.layerGroup(extra.filter((a) => a.poly?.length).map((a) => L.polygon(a.poly!, { color: '#0f1a33', weight: 1, fillColor: COLORS[a.level], fillOpacity: 0.78 }).bindPopup(esc(a.name)))).addTo(vmap);
+  showPlace(focus);
 }
 
 function legend(counts: Record<'rouge' | 'orange' | 'jaune', number>, note: string) {
@@ -113,11 +139,9 @@ function drawOfficial(mine: Set<string>, focus: Focus, updated: number, source: 
   const upd = updated ? new Date(updated * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '–';
   legend(counts, `${t('o_note', { h: upd })} <a href="https://www.meteo.dz/" target="_blank" rel="noopener">${esc(source)}</a>`);
   const filters = types.length < 2 ? '' : `<div class="ofil"><button data-f="" class="${filter ? '' : 'on'}">${t('o_all')}</button>${types.map((x) => `<button data-f="${x}" class="${filter === x ? 'on' : ''}">${ICON[x] ?? '⚠️'} ${new Set(onm.filter((a) => a.type === x).map((a) => a.name)).size}</button>`).join('')}</div>`;
-  const near = groups.map((g, i) => ({ g, i })).filter(({ g }) => g.all.some((a) => mine.has(a.id)));
-  const rest = groups.map((g, i) => ({ g, i })).filter(({ g }) => !g.all.some((a) => mine.has(a.id)));
-  const sect = (title: string, xs: typeof near) => (xs.length ? `<h3 class="osec">${title}</h3>${xs.map(({ g, i }) => card(g, i, mine)).join('')}` : '');
-  el('vlist').innerHTML = !onm.length ? `<p class="muted">✅ ${t('o_none')}</p>` : filters + sect(t('o_here'), near)
-    + sect(t('o_now'), rest.filter(({ g }) => running(g))) + sect(t('o_next'), rest.filter(({ g }) => !running(g)));
+  const rest = groups.map((g, i) => ({ g, i }));
+  const sect = (title: string, xs: typeof rest) => (xs.length ? `<h3 class="osec">${title}</h3>${xs.map(({ g, i }) => card(g, i, mine)).join('')}` : '');
+  el('vlist').innerHTML = !onm.length ? `<p class="muted">✅ ${t('o_none')}</p>` : filters + sect(t('o_now'), rest.filter(({ g }) => running(g))) + sect(t('o_next'), rest.filter(({ g }) => !running(g)));
   paint((code) => top.get(code) ?? 'aucune', (code, name) => {
     const as = list.filter((a) => a.wilaya === code);
     return `<b>${code} · ${esc(as[0] ? oname(as[0]) : name)}</b><br>${as.length ? as.map((a) => `${esc(officialTitle(a))} · ${officialWhen(a)}`).join('<br>') : t('v_none_one')}`;
@@ -161,24 +185,38 @@ export function openOfficial(a: OnmAlert & { all?: OnmAlert[] }) {
   if (!d.open) d.showModal();
 }
 
-/** Onglet Vigilance : vue officielle (par défaut) ou calculée. `mine` : alertes officielles du lieu affiché. */
-export async function renderVigilance(api: Api, focus?: Focus, mine: OnmAlert[] = []) {
+/** Carte du lieu choisi, au-dessus de la carte : ses alertes, officielles ou calculées selon la vue. */
+function drawLocal(p?: Place) {
+  const box = el('vlocal');
+  if (!p) { box.innerHTML = ''; return; }
+  const off = p.dz && mode === 'onm', mine = off ? group(p.official.filter(isLive)) : [];
+  const body = off
+    ? mine.map((g, i) => `<button class="ocard ol-${g.level}" data-l="${i}"><span class="oico">${ICON[g.type] ?? '⚠️'}</span><span class="obody"><span class="ohead"><b>${esc(officialTitle(g).replace(/^\S+\s/, ''))}</b><span class="olv">${t(('lvl_' + g.level) as any)}</span></span><span class="owhen">🕒 ${officialWhen(g)} <em class="${running(g) ? 'live' : ''}">${status(g)}</em></span></span></button>`).join('')
+    : p.own.map((a) => `<div class="alert lvl-${a.level}"><b>${alertLine(a)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span></div>`).join('');
+  box.innerHTML = `<section class="card"><h2>${p.gps ? '📍 ' : ''}${esc(p.name)}</h2>${body || `<p class="muted">✅ ${t('v_none_one')}</p>`}</section>`;
+  box.onclick = (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-l]'); if (b) openOfficial(mine[+b.dataset.l!]); };
+}
+
+/** Onglet Vigilance : lieu choisi, puis toute l'Algérie, en vue officielle (par défaut) ou calculée. */
+export async function renderVigilance(api: Api, place?: Place) {
+  const focus: Focus = place?.dz ? { lat: place.lat, lon: place.lon } : undefined, mine = place?.official ?? [], me = ++turn;
+  drawLocal(place);
   const seg = el('vmode');
   seg.innerHTML = `<button data-m="onm" class="${mode === 'onm' ? 'on' : ''}">🏛️ ${t('o_tab')}</button><button data-m="dz" class="${mode === 'dz' ? 'on' : ''}">📊 ${t('o_tab_dz')}</button>`;
   seg.onclick = (e) => {
     const m = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m as typeof mode | undefined;
-    if (m && m !== mode) { mode = m; renderVigilance(api, focus, mine).catch(() => {}); }
+    if (m && m !== mode) { mode = m; renderVigilance(api, place).catch(() => {}); }
   };
-  if (mode === 'dz') return renderComputed(api, focus);
+  if (mode === 'dz') return renderComputed(api, focus, me);
   const r = await api<{ source: string; updated: number; alerts: OnmAlert[] }>('/api/onm');
-  if ((mode as string) !== 'onm') return; // vue changée pendant le chargement
+  if (me !== turn) return; // ville ou vue changée pendant le chargement
   onm = r.alerts.filter(isLive);
   drawOfficial(new Set(mine.map((a) => a.id)), focus, r.updated, r.source);
 }
 
-async function renderComputed(api: Api, focus: Focus) {
+async function renderComputed(api: Api, focus: Focus, me: number) {
   const data = await api<{ updated: number; wilayas: VWilaya[] }>('/api/vigilance?build=1');
-  if (mode !== 'dz') return;
+  if (me !== turn) return;
   const byCode = new Map(data.wilayas.map((w) => [w.code, w]));
   el('vlist').onclick = null;
   await paint((code) => byCode.get(code)?.level ?? 'aucune', (code, name) => {

@@ -1,2 +1,2 @@
-• Voici Izem, votre nouvel assistant météo : un robot-lion à qui poser toutes vos questions
-• Alertes regroupées sur une seule ligne, à déplier d'un toucher
+• Onglets Vigilance et Mer : ils suivent maintenant la ville choisie, avec ses alertes et la carte centrée sur elle
+• Izem, l'assistant météo, tient compte des alertes officielles

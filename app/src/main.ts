@@ -702,6 +702,16 @@ async function sendReport(kind: string) {
 }
 
 // ---------- Navigation ----------
+/** Onglets Vigilance et Mer : toujours sur la ville choisie en haut. */
+function drawVig() {
+  const c = cities[current];
+  renderVigilance(api, c ? { name: c.name, lat: c.lat, lon: c.lon, gps: c.gps, dz: inDZ(c), official: last?.official ?? [], own: (last?.alerts ?? []) as any } : undefined).catch((e) => toast(String(e.message ?? e)));
+}
+let seaFor = '';
+function drawSea() {
+  const c = cities[current]; seaFor = c ? `${c.lat},${c.lon}` : '';
+  renderSea(api, c ? { lat: c.lat, lon: c.lon } : undefined).catch((e) => toast(String(e.message ?? e)));
+}
 function showTab(name: string) {
   tab = name;
   tick();
@@ -710,14 +720,8 @@ function showTab(name: string) {
   document.body.dataset.tab = name;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === name));
   if (name === 'map') { initMap(); loadReports().then(drawLayer); }
-  if (name === 'vig') {
-    const c = cities[current];
-    renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined, last?.official ?? []).catch((e) => toast(String(e.message ?? e)));
-    // hors d'Algérie : vigilance calculée à la position (mêmes 7 modèles)
-    $('vlocal').innerHTML = c && !inDZ(c) && last ? `<section class="card"><h2>${c.gps ? '📍 ' : ''}${esc(c.name)}</h2>${
-      last.alerts.length ? last.alerts.map((a) => `<div class="alert lvl-${a.level}"><b>${t(('a_' + a.type) as any)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span><div class="small">${esc(alertText(a))}</div></div>`).join('') : `<p class="muted">${t('v_none_one')}</p>`}</section>` : '';
-  }
-  if (name === 'sea') { const c = cities[current]; renderSea(api, c ? { lat: c.lat, lon: c.lon } : undefined).catch((e) => toast(String(e.message ?? e))); }
+  if (name === 'vig') drawVig();
+  if (name === 'sea') drawSea();
   if (name === 'more') { renderPasses(); const c = cities[current]; if (c) renderScores(c); }
   if (name === 'weather' && !cities.length) refresh();
   window.scrollTo(0, 0);
@@ -737,12 +741,16 @@ async function refresh() {
   }
   const key = `fc:${c.lat.toFixed(2)},${c.lon.toFixed(2)}`;
   const cached = await get(key);
-  if (cached) { try { const f = freshen(JSON.parse(cached)); const a = ageText(f.generated); staleNote = a.m > 90 ? t('data_from', { d: a.d }) : ''; render(c, f); } catch { /* cache invalide */ } }
-  else $('now').innerHTML = '<div class="skel"></div><div class="skel s2"></div><div class="skel s3"></div>';
+  if (cached) { try { const f = freshen(JSON.parse(cached)); const a = ageText(f.generated); staleNote = a.m > 90 ? t('data_from', { d: a.d }) : ''; render(c, f); if (tab === 'vig') drawVig(); } catch { /* cache invalide */ } }
+  else {
+    $('now').innerHTML = '<div class="skel"></div><div class="skel s2"></div><div class="skel s3"></div>';
+    if (tab === 'vig') $('vlocal').innerHTML = `<section class="card"><h2>${esc(c.name)}</h2><div class="skel s2"></div></section>`;
+  }
+  if (tab === 'sea' && seaFor !== `${c.lat},${c.lon}`) drawSea();
   try {
     const f = await api<Forecast>(`/api/forecast?lat=${c.lat}&lon=${c.lon}`);
     staleNote = sourceNote(f);
-    if (cities[current] === c) render(c, freshen(f));
+    if (cities[current] === c) { render(c, freshen(f)); if (tab === 'vig') drawVig(); }
     prefetchCities();
     if (toolsKey !== key) { toolsKey = key; toolsCityChanged(); }
     set(key, JSON.stringify(f));
@@ -924,7 +932,7 @@ onSwipe($('now'), async (d) => {
 });
 pullToRefresh(async () => {
   await refresh();
-  if (tab === 'vig') { const c = cities[current]; await renderVigilance(api, inDZ(c) ? { lat: c.lat, lon: c.lon } : undefined, last?.official ?? []).catch(() => {}); }
+  if (tab === 'sea') drawSea();
 });
 
 let lastRefresh = 0;
