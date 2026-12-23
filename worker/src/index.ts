@@ -129,6 +129,20 @@ async function forecast(env: Env, lat: number, lon: number) {
 }
 
 /** Alertes seules (sans pluie dans l'heure ni soleil) : utilisé par la vigilance et les notifications. */
+/** Vigilances officielles orange et rouges, une seule par phénomène (les bulletins successifs sont fusionnés), la plus grave d'abord. */
+export function essential(list: { id: string; type: string; level: string; start: string; end: string }[]) {
+  const by = new Map<string, { id: string; type: string; level: string; title: string; start: string; end: string }>();
+  for (const a of list) {
+    if (a.level === 'jaune') continue;
+    const c = by.get(a.type);
+    if (!c) { by.set(a.type, { id: a.id, type: a.type, level: a.level, title: alertTitle(a.type), start: a.start, end: a.end }); continue; }
+    if (a.level === 'rouge') c.level = 'rouge';
+    if (a.start < c.start) c.start = a.start;
+    if (a.end > c.end) c.end = a.end;
+  }
+  return [...by.values()].sort((x, y) => Number(y.level === 'rouge') - Number(x.level === 'rouge'));
+}
+
 async function alertsAt(env: Env, lat: number, lon: number): Promise<Alert[] & { partial?: boolean }> {
   const la = Math.round(lat * 50) / 50, lo = Math.round(lon * 50) / 50;
   const [{ om, mode }, ref] = await Promise.all([source(env, la, lo, 4), weightsFor(env, la, lo)]);
@@ -256,7 +270,7 @@ export default {
             hours: f.hourly.slice(1, 6).map((h) => ({ h: h.time.slice(11, 13), t: Math.round(h.temp ?? 0), c: h.code, p: h.prob })),
             days: f.daily.slice(0, 5).map((x) => ({ d: x.date, lo: x.tmin, hi: x.tmax, c: x.code, p: x.prob })),
             // rappel sur l'écran verrouillé et les widgets : vigilances officielles orange et rouges seulement
-            alerts: (f.official ?? []).filter((a: any) => a.level !== 'jaune').map((a: any) => ({ id: a.id, type: a.type, level: a.level, title: alertTitle(a.type), start: a.start, end: a.end })), updated: f.generated,
+            alerts: essential(f.official ?? []), updated: f.generated,
             rain: f.nowcast ? { raining: f.nowcast.raining, start: f.nowcast.start, end: f.nowcast.end, max: f.nowcast.max, steps: f.nowcast.steps.slice(0, 12).map((x: { time: string; mm: number }) => ({ t: x.time.slice(11, 16), mm: x.mm })) } : null,
             sun: f.sun?.[0] ? { rise: f.sun[0].sunrise?.slice(11, 16), set: f.sun[0].sunset?.slice(11, 16) } : null,
           }, 200, ttl);
