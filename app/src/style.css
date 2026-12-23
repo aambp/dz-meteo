@@ -348,3 +348,5 @@ html, body { touch-action: pan-x pan-y; }
 #timebar[hidden] { display: none; }
 [data-theme=light] .icon-btn.ghost { color: var(--txt); }
 @media (max-width: 380px) { :root[data-size=big] .d { grid-template-columns: minmax(100px,1fr) 30px 42px 38px minmax(14px,.4fr) 38px 8px; gap: 4px; } }
+/* zoom intermédiaire : pas de filet blanc entre les tuiles */
+#map .leaflet-tile { width: 257px !important; height: 257px !important; }

@@ -10,7 +10,7 @@ export interface Env {
 }
 
 import { register, unregister, runAlerts, vapid, runSummaries, alertTitle, opened } from './push';
-import { findPlace } from './where';
+import { ALSO, findPlace } from './where';
 import { agri, fireRisk, health, route, climate, ask, summaryText } from './extras';
 import { nowcastAndSun, airQuality, passes, reportPass, mapData, weekData, CITIES, PASSES, scoresNear, addReport, listReports } from './features';
 import { WILAYAS } from './wilayas';
@@ -368,6 +368,7 @@ export default {
         if (n >= 20) return json({ error: 'trop de questions, réessayez dans une heure' }, 429, 0);
         // Lieu cité dans la question (« à Tikjda »), sinon celui affiché dans l'appli
         const known = [...LOCAL_PLACES.flatMap((p) => p.alias.map((a) => ({ name: a, as: p.name, lat: p.lat, lon: p.lon }))), ...PASSES.map((p) => ({ ...p, as: p.name })), ...CITIES.map(([name, lat, lon]) => ({ name, as: name, lat, lon }))];
+        for (const [name, as] of Object.entries(ALSO)) { const k = known.find((x) => x.as === as); if (k) known.push({ ...k, name }); }
         const said = await findPlace(b.q.slice(0, 300), known, async (name) => {
           const g = await getJson<{ results?: { name: string; latitude: number; longitude: number }[] }>(`${GEO}?name=${encodeURIComponent(name)}&count=10&language=${/[\u0621-\u064a]/.test(name) ? 'ar' : 'fr'}&countryCode=DZ`, 86400);
           return (g.results ?? []).map((r) => ({ name: r.name, lat: r.latitude, lon: r.longitude }));

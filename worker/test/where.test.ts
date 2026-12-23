@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { findPlace, candidates } from '../src/where';
+import { ALSO, findPlace, candidates } from '../src/where';
 const known = [{ name: 'Alger', lat: 36.75, lon: 3.05 }, { name: 'Tizi Ouzou', lat: 36.7, lon: 4.05 }, { name: 'Oran', lat: 35.7, lon: -0.6 }, { name: 'Tikjda', lat: 36.45, lon: 4.13 }, { name: 'Béjaïa', lat: 36.75, lon: 5.06 }];
 const db: Record<string, string> = { akbou: 'Akbou', tichy: 'Tichy', midi: 'Midi', 'beni yenni': 'Beni Yenni', 'تيكجدة': 'تيكجدة', demain: 'Demain' };
-let calls = 0;
+let known.push({ name: 'بجاية', lat: 1, lon: 1 }, { name: 'البليدة', lat: 1, lon: 1 });
+await is('هل تمطر ببجاية غدا', 'بجاية'); await is('الطقس بالبليدة', 'البليدة'); await is('طريق للبليدة', 'البليدة');
+assert.equal(Object.keys(ALSO).length > 45, true);
+calls = 0;
 const geo = async (n: string) => { calls++; return db[n] ? [{ name: db[n], lat: 1, lon: 1 }] : [{ name: 'Autre chose', lat: 0, lon: 0 }]; };
 const is = async (q: string, w: string | null) => assert.equal((await findPlace(q, known, geo))?.name ?? null, w, q);
 await is('Je peux monter à Tikjda samedi ?', 'Tikjda');

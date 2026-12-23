@@ -30,7 +30,9 @@ export function candidates(q: string): string[] {
 export async function findPlace(q: string, known: Spot[], geo: (name: string) => Promise<Spot[]>): Promise<Spot | null> {
   const p = plain(q), cand = candidates(q);
   // Lieux connus : le nom le plus long l'emporte (« Tizi Ouzou » avant « Tizi ») ; à égalité, celui cité en dernier (la destination)
-  const hits = known.filter((k) => p.includes(plain(k.name))).sort((a, b) => plain(b.name).length - plain(a.name).length)
+  // En arabe la préposition est collée au nom : « ببجاية », « للبليدة »
+  const text = p + p.replace(/ لل(?=[\u0621-\u064a]{3})/g, ' ال').replace(/ [بلو](?=[\u0621-\u064a]{4})/g, ' ');
+  const hits = known.filter((k) => text.includes(plain(k.name))).sort((a, b) => plain(b.name).length - plain(a.name).length)
     .filter((k, i, all) => !all.slice(0, i).some((o) => plain(o.name).includes(plain(k.name))))
     .sort((a, b) => p.lastIndexOf(plain(b.name)) - p.lastIndexOf(plain(a.name)));
   if (hits[0]) return hits[0];
@@ -40,3 +42,13 @@ export async function findPlace(q: string, known: Spot[], geo: (name: string) =>
   }
   return null;
 }
+
+/** Autres façons d'écrire les villes et cols connus (arabe, usage courant) : nom écrit → nom affiché. */
+export const ALSO: Record<string, string> = {
+  'تيرورده': 'Col de Tirourda', tirourda: 'Col de Tirourda', chellata: 'Col de Chellata', 'تيكجدة': 'Tikjda', 'تيكجده': 'Tikjda', 'ياكوران': 'Yakouren', 'الشريعة': 'Chréa', 'بابور': 'Babor',
+  'العاصمة': 'Alger', 'وهران': 'Oran', 'قسنطينة': 'Constantine', 'عنابة': 'Annaba', 'بجاية': 'Béjaïa', bgayet: 'Béjaïa', bougie: 'Béjaïa', 'تيزي وزو': 'Tizi Ouzou', 'أقبو': 'Akbou', 'سطيف': 'Sétif',
+  'باتنة': 'Batna', 'البليدة': 'Blida', 'تلمسان': 'Tlemcen', 'الشلف': 'Chlef', 'جيجل': 'Jijel', 'البويرة': 'Bouira', 'المدية': 'Médéa', 'تيارت': 'Tiaret', 'مستغانم': 'Mostaganem', 'سكيكدة': 'Skikda',
+  'قالمة': 'Guelma', 'تبسة': 'Tébessa', 'سوق أهراس': 'Souk Ahras', 'برج بوعريريج': 'Bordj Bou Arréridj', bba: 'Bordj Bou Arréridj', 'المسيلة': "M'Sila", msila: "M'Sila", 'الجلفة': 'Djelfa', 'الأغواط': 'Laghouat',
+  'بسكرة': 'Biskra', 'الوادي': 'El Oued', 'ورقلة': 'Ouargla', 'غرداية': 'Ghardaïa', 'بشار': 'Béchar', 'أدرار': 'Adrar', 'تندوف': 'Tindouf', 'تمنراست': 'Tamanrasset', 'إليزي': 'Illizi', 'جانت': 'Djanet',
+  'عين صالح': 'In Salah', 'تيميمون': 'Timimoun', 'البيض': 'El Bayadh', 'النعامة': 'Naâma', 'سعيدة': 'Saïda', 'سيدي بلعباس': 'Sidi Bel Abbès', 'معسكر': 'Mascara', 'خنشلة': 'Khenchela', 'حاسي مسعود': 'Hassi Messaoud',
+};
