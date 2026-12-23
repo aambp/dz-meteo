@@ -92,14 +92,15 @@
         <div class="card kpi"><h2>Actifs 24 h</h2><div class="v">${c.d1}</div></div>
         <div class="card kpi"><h2>Actifs 7 j</h2><div class="v">${c.d7}</div><div class="muted small">+${c.new7} nouveaux</div></div>
         <div class="card kpi"><h2>Actifs 30 j</h2><div class="v">${c.d30}</div></div>
-        <div class="card kpi"><h2>Installations</h2><div class="v">${c.total}</div><div class="muted small">${c.sessions} sessions</div></div>
+        <div class="card kpi"><h2>📱 Appli Android</h2><div class="v">${c.android}</div><div class="muted small">téléphones ayant ouvert l’appli · ${c.android_dz} en Algérie<br>+${c.android_new1} en 24 h · ${c.android_d1} actifs en 24 h</div></div>
+        <div class="card kpi"><h2>🌐 Site web</h2><div class="v">${c.total - c.android}</div><div class="muted small">navigateurs, robots et tests compris</div></div>
         <div class="card kpi"><h2>Inscrits aux alertes</h2><div class="v">${d.push.reduce((s, x) => s + x.n, 0)}</div><div class="muted small">${d.zones.n} zones · ${d.push.reduce((s, x) => s + (x.resume || 0), 0)} résumés</div></div>
 
         <div class="card w8"><h2>Utilisateurs actifs par jour (30 j)</h2>${chart(d.dau)}</div>
         <div class="card w4"><h2>Plateformes (30 j)</h2>${bars(d.platforms, (k) => PL[k] || k)}<h2 style="margin-top:14px">Langues</h2>${bars(d.langs, (k) => LG[k] || k)}</div>
 
         <div class="card w8"><h2>Répartition (30 j) · par wilaya</h2><div id="map"></div></div>
-        <div class="card w4"><h2>Top wilayas</h2>${bars(d.wilayas.slice(0, 10), (k) => k)}<h2 style="margin-top:14px">Pays</h2>${bars(d.countries)}</div>
+        <div class="card w4"><h2>Top wilayas</h2>${bars(d.wilayas.slice(0, 10), (k) => `${k} · ${d.wilayas.find((w) => w.k === k)?.name || ''}`)}<h2 style="margin-top:14px">Pays</h2>${bars(d.countries)}</div>
 
         <div class="card w6"><h2><span class="dot"></span>Connectés (dernière heure)</h2>
           <table><tr><th>Vu</th><th>Plateforme</th><th>Version</th><th>Langue</th><th>Zone</th></tr>

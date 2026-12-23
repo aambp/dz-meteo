@@ -884,9 +884,10 @@ $('btn-geo').addEventListener('click', () => { dlg.close(); locate(true); });
 
 async function addCity(c: City) {
   const i = cities.findIndex((x) => !x.gps && Math.abs(x.lat - c.lat) < 0.01 && Math.abs(x.lon - c.lon) < 0.01);
+  if (!cities.length) lastPing = 0; // première ville choisie : la zone (~10 km) compte tout de suite dans les statistiques
   if (i >= 0) current = i; else { cities.push(c); current = cities.length - 1; }
   dlg.close(); ($('q') as HTMLInputElement).value = ''; $('results').innerHTML = '';
-  await save(); refresh();
+  await save(); refresh(); sendPing();
 }
 
 // ---------- Liens vers un lieu (partage, widgets) : https://meteo.amn-conseil.fr/l?lat=…&lon=…&n=… ----------
