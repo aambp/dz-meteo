@@ -110,6 +110,18 @@ function group(list: OnmAlert[]): Group[] {
   return [...m.values()].sort((a, b) => RANK[b.level] - RANK[a.level] || a.onset.localeCompare(b.onset));
 }
 
+/** Bulletins successifs d'un même lieu : même phénomène, même niveau et périodes qui se suivent = une seule alerte (texte du plus récent). */
+export function mergeLocal(list: OnmAlert[]): OnmAlert[] {
+  const out: OnmAlert[] = [];
+  for (const a of [...list].sort((x, y) => Date.parse(x.onset) - Date.parse(y.onset))) {
+    const i = out.findIndex((o) => o.type === a.type && o.level === a.level && (a.type !== 'autre' || o.event.fr === a.event.fr) && Date.parse(a.onset) <= Date.parse(o.expires));
+    if (i < 0) { out.push(a); continue; }
+    const o = out[i], end = Date.parse(a.expires) > Date.parse(o.expires) ? a : o, txt = Date.parse(a.sent) >= Date.parse(o.sent) ? a : o;
+    out[i] = { ...txt, onset: o.onset, start: o.start, expires: end.expires, end: end.end };
+  }
+  return out.sort((a, b) => RANK[b.level] - RANK[a.level] || Date.parse(a.onset) - Date.parse(b.onset));
+}
+
 let onm: OnmAlert[] = [];
 let groups: Group[] = [];
 let filter = '';
@@ -189,7 +201,7 @@ export function openOfficial(a: OnmAlert & { all?: OnmAlert[] }) {
 function drawLocal(p?: Place) {
   const box = el('vlocal');
   if (!p) { box.innerHTML = ''; return; }
-  const off = p.dz && mode === 'onm', mine = off ? group(p.official.filter(isLive)) : [];
+  const off = p.dz && mode === 'onm', mine = off ? mergeLocal(p.official.filter(isLive)) : [];
   const body = off
     ? mine.map((g, i) => `<button class="ocard ol-${g.level}" data-l="${i}"><span class="oico">${ICON[g.type] ?? '⚠️'}</span><span class="obody"><span class="ohead"><b>${esc(officialTitle(g).replace(/^\S+\s/, ''))}</b><span class="olv">${t(('lvl_' + g.level) as any)}</span></span><span class="owhen">🕒 ${officialWhen(g)} <em class="${running(g) ? 'live' : ''}">${status(g)}</em></span></span></button>`).join('')
     : p.own.map((a) => `<div class="alert lvl-${a.level}"><b>${alertLine(a)}</b> <span class="lv">${t('vigilance')} ${t(('lvl_' + a.level) as any)}</span></div>`).join('');

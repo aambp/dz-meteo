@@ -10,7 +10,7 @@ import { prayerTimes, hijriMonth } from './prayer';
 import { tick, setSky, skyKind, countUp, tempCurve, rangeBar, pullToRefresh, onSwipe, share } from './ux';
 import { initFx, setScene, pauseFx, setFxEnabled } from './fx';
 import { showWelcome, welcomeAlerts } from './welcome';
-import { renderVigilance, officialTitle, officialWhen, openOfficial, isLive, type OnmAlert } from './vigilance';
+import { renderVigilance, officialTitle, officialWhen, openOfficial, isLive, mergeLocal, type OnmAlert } from './vigilance';
 import { renderSea, toggleBeach, waveRGBA } from './sea';
 import { initTools, toolsCityChanged, summaryPrefs } from './tools';
 import { shareImage } from './card';
@@ -250,7 +250,7 @@ function nowcastLine(n: Forecast['nowcast']) {
 }
 
 /** Alertes officielles encore valables, la plus grave en premier. */
-const officialNow = (f: Forecast) => { const R = { rouge: 0, orange: 1, jaune: 2 }; return (f.official ?? []).filter(isLive).sort((a, b) => R[a.level] - R[b.level] || a.onset.localeCompare(b.onset)); };
+const officialNow = (f: Forecast) => mergeLocal((f.official ?? []).filter(isLive));
 /** Pluie du jour : fourchette entre les modèles (« 2–8 mm »), ou cumul seul si les modèles sont d'accord. */
 function rainSpan(d: Day) {
   const f = (x: number) => (x < 1 ? x.toFixed(1) : String(Math.round(x)));
