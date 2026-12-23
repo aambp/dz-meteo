@@ -735,6 +735,8 @@ async function refresh() {
   if (!c) {
     last = null; $('alerts').innerHTML = '';
     if (!geoBusy) $('w-geo').textContent = t('w_geo');
+    const h = +dzNow().slice(11, 13), dark = h < 7 || h >= 18; // pas de soleil la nuit sur l'accueil
+    setSky(dark ? 'night' : 'clear'); setScene({ kind: dark ? 'night' : 'clear', intensity: 0, wind: 0, windDir: 270, cloud: 0, isNight: dark });
     welcomeAlerts(api);
     if (tab === 'weather') showWelcome({ api, icon: (code) => icoAt({ code, time: dzNow() }), pick: (p) => { tick(); addCity(p); } });
     return;
@@ -997,7 +999,7 @@ if ('serviceWorker' in navigator && !NATIVE) {
 if (NATIVE) App.addListener('resume', () => { checkApkUpdate(); });
 
 initFx(() => tick(true));
-initTools({ api, city: () => cities[current], cities: () => cities, forecast: () => last, get, set, onSummaryChange: () => { if (notifOn) doPushSync(true); else toast(t('zones_off')); } });
+initTools({ api, city: () => cities[current], cities: () => cities, forecast: () => last, get, set, onSummaryChange: () => { if (notifOn) doPushSync(true); else toast(t('zones_off')); }, pick: addCity, locate: () => locate(true), search });
 
 // Animation d'ouverture : environ 3 s, un toucher la passe ; les prévisions se chargent pendant ce temps
 let endSplash: () => void = () => {};

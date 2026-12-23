@@ -17,14 +17,14 @@ const LV: Record<string, string> = { faible: '#7ee2a8', modéré: '#ffd84d', él
 const LVK: Record<string, string> = { faible: 'lv_low', modéré: 'lv_mod', élevé: 'lv_high', 'très élevé': 'lv_vhigh', normal: 'lv_normal', vigilance: 'lv_watch', danger: 'lv_danger' };
 const badge = (lv: string | null) => (lv ? `<b style="color:${LV[lv] ?? '#fff'}">${t((LVK[lv] ?? 'lv_low') as any)}</b>` : '–');
 
-export interface ToolsCtx { api: Api; city: () => City | undefined; cities: () => City[]; forecast: () => { hourly: Hour[] } | null; get: (k: string) => Promise<string | null>; set: (k: string, v: string) => Promise<void>; onSummaryChange: () => void }
+export interface ToolsCtx { api: Api; city: () => City | undefined; cities: () => City[]; forecast: () => { hourly: Hour[] } | null; get: (k: string) => Promise<string | null>; set: (k: string, v: string) => Promise<void>; onSummaryChange: () => void; pick: (c: City) => Promise<void>; locate: () => Promise<City | null>; search: (q: string) => Promise<City[]> }
 let ctx: ToolsCtx;
 const loaded = new Set<string>();
 
 export function initTools(c: ToolsCtx) {
   ctx = c;
   document.querySelectorAll<HTMLDetailsElement>('details.tool').forEach((d) => d.addEventListener('toggle', () => { if (d.open) load(d.dataset.tool!); }));
-  document.getElementById('ask-form')!.addEventListener('submit', (e) => { e.preventDefault(); askQ(); });
+  document.getElementById('ask-form')!.addEventListener('submit', (e) => { e.preventDefault(); askQ().catch(() => {}); });
   initAsk();
   document.getElementById('route-go')!.addEventListener('click', routeGo);
   document.getElementById('cmp-go')!.addEventListener('click', compare);
@@ -61,13 +61,46 @@ const SUGG: Record<string, string[]> = {
   ar: ['هل آخذ مظلة غداً؟', 'كيف الطقس في نهاية الأسبوع؟', 'هل الطريق إلى تيكجدة سالك؟', 'هل اليوم مناسب للشاطئ؟'],
   kab: ['Ad awiɣ tasiwant azekka ?', 'Amek ara tili tagnawt taggara n ddurt ?', 'Abrid n Tikjda yeldi ?', 'Ass-a yelha i lebḥer ?'],
 };
-function openAsk() {
-  const d = document.getElementById('askdlg') as HTMLDialogElement;
+// Aucune ville choisie (première ouverture) : Izem demande d'abord où l'on est
+const START: City[] = [['Alger', 36.754, 3.059], ['Oran', 35.697, -0.633], ['Constantine', 36.365, 6.615], ['Annaba', 36.9, 7.767], ['Béjaïa', 36.751, 5.057], ['Tizi Ouzou', 36.717, 4.05], ['Sétif', 36.19, 5.41], ['Tamanrasset', 22.785, 5.523]].map(([name, lat, lon]) => ({ name, lat, lon }) as City);
+let pending = ''; // question posée avant le choix de la ville : envoyée ensuite
+let choices: City[] = [];
+const say = (txt: string) => { const o = document.getElementById('ask-a')!; o.insertAdjacentHTML('beforeend', `<div class="bub bot">${esc(txt)}</div>`); o.scrollTop = o.scrollHeight; };
+const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-’']/g, ' ');
+function offerPlaces(list: City[]) {
+  choices = list;
+  document.getElementById('ask-sugg')!.innerHTML = `<button type="button" data-geo>${t('w_geo')}</button>` + list.map((c, i) => `<button type="button" data-p="${i}">${esc(c.name)}</button>`).join('');
+}
+function showQuestions() {
   const c = ctx.city();
   document.getElementById('ask-place')!.textContent = c ? ' · ' + c.name : '';
-  const out = document.getElementById('ask-a')!;
-  if (!out.children.length) out.innerHTML = `<div class="bub bot">${esc(t('ask_hello'))}</div>`;
-  document.getElementById('ask-sugg')!.innerHTML = (SUGG[getLang()] ?? SUGG.fr).map((q) => `<button type="button">${esc(q)}</button>`).join('');
+  if (c) document.getElementById('ask-sugg')!.innerHTML = (SUGG[getLang()] ?? SUGG.fr).map((q) => `<button type="button">${esc(q)}</button>`).join('');
+  else offerPlaces(START);
+}
+async function placeChosen(c: City | null) {
+  if (!c) { say(t('w_geo_no')); return; }
+  showQuestions();
+  const ok = t('ask_ok', { p: c.name });
+  say(pending ? ok.split('. ')[0] + '.' : ok);
+  if (pending) { const q = pending; pending = ''; askQ(q); }
+}
+/** Texte saisi sans ville choisie : le nom d'un lieu, ou une question qui en cite un. */
+async function askPlace(q: string) {
+  document.getElementById('ask-a')!.insertAdjacentHTML('beforeend', `<div class="bub me">${esc(q)}</div>`);
+  const words = plain(q).trim(), question = words.split(/\s+/).length > 3 || /\?|؟/.test(q);
+  if (question) pending = q;
+  const known = START.find((c) => ` ${words.replace(/[?؟.,!]/g, ' ')} `.includes(` ${plain(c.name)} `));
+  if (known) { await ctx.pick(known); return placeChosen(known); }
+  const found = question ? [] : await ctx.search(q).catch(() => []);
+  if (found.length === 1) { await ctx.pick(found[0]); return placeChosen(found[0]); }
+  if (found.length) { say(t('ask_which')); offerPlaces(found.slice(0, 6)); return; }
+  say(t(question ? 'ask_where' : 'ask_unknown')); offerPlaces(START);
+}
+function openAsk() {
+  const d = document.getElementById('askdlg') as HTMLDialogElement;
+  const c = ctx.city(), out = document.getElementById('ask-a')!;
+  if (!out.children.length) out.innerHTML = `<div class="bub bot">${esc(t(c ? 'ask_hello' : 'ask_hello0'))}</div>`;
+  showQuestions();
   d.showModal();
   if (matchMedia('(pointer:fine)').matches) (document.getElementById('ask-q') as HTMLInputElement).focus();
 }
@@ -79,16 +112,19 @@ function initAsk() {
   document.getElementById('askdlg')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) (e.currentTarget as HTMLDialogElement).close(); });
   document.getElementById('ask-sugg')!.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button'); if (!b) return;
+    if ('geo' in b.dataset) { b.disabled = true; b.textContent = t('w_geo_wait'); ctx.locate().then((c) => { if (!c) offerPlaces(START); placeChosen(c); }); return; }
+    if (b.dataset.p) { const c = choices[+b.dataset.p]; ctx.pick(c).then(() => placeChosen(c)); return; }
     (document.getElementById('ask-q') as HTMLInputElement).value = b.textContent ?? ''; askQ();
   });
 }
-async function askQ() {
+async function askQ(again?: string) {
   const c = ctx.city(); const inp = document.getElementById('ask-q') as HTMLInputElement, out = document.getElementById('ask-a')!;
-  const q = inp.value.trim();
-  if (!c || q.length < 3) return;
-  inp.value = '';
+  const q = again ?? inp.value.trim();
+  if (q.length < 3) return;
+  if (!again) inp.value = '';
+  if (!c) return askPlace(q);
   document.getElementById('ask-sugg')!.innerHTML = '';
-  out.insertAdjacentHTML('beforeend', `<div class="bub me">${esc(q)}</div><div class="bub bot wait"><i></i><i></i><i></i></div>`);
+  out.insertAdjacentHTML('beforeend', `${again ? '' : `<div class="bub me">${esc(q)}</div>`}<div class="bub bot wait"><i></i><i></i><i></i></div>`);
   const w = out.lastElementChild as HTMLElement, dlg = document.getElementById('askdlg')!;
   dlg.classList.add('think'); // Izem réfléchit : la crinière tourne, les yeux bougent
   out.scrollTop = out.scrollHeight;

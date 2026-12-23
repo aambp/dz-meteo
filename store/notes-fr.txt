@@ -1,2 +1,2 @@
-• Onglets Vigilance et Mer : ils suivent maintenant la ville choisie, avec ses alertes et la carte centrée sur elle
-• Izem, l'assistant météo, tient compte des alertes officielles
+• Izem, l'assistant météo, est là dès la première ouverture et vous demande votre ville
+• Accueil de nuit : plus de soleil avant le lever du jour
