@@ -9,11 +9,13 @@ import { t, setLang, getLang, dayLabel, wmoKey, type Lang } from './i18n';
 import { prayerTimes, hijriMonth } from './prayer';
 import { tick, setSky, skyKind, countUp, tempCurve, rangeBar, pullToRefresh, onSwipe, share } from './ux';
 import { initFx, setScene, pauseFx, setFxEnabled } from './fx';
+import { baseTiles, initTheme, setTheme, setSize, type Theme, type Size } from './theme';
 import { showWelcome, welcomeAlerts } from './welcome';
 import { renderVigilance, officialTitle, officialWhen, openOfficial, isLive, mergeLocal, type OnmAlert } from './vigilance';
 import { renderSea, toggleBeach, waveRGBA } from './sea';
 import { initTools, toolsCityChanged, summaryPrefs } from './tools';
 import { shareImage } from './card';
+import { dayChips, loadWeek, placeTags, tagsOf } from './week';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 
@@ -33,7 +35,7 @@ type Forecast = {
 declare const __APP_VERSION__: string;
 const NATIVE = Capacitor.isNativePlatform();
 const API = NATIVE ? (import.meta.env.VITE_API_URL ?? 'https://meteo.amn-conseil.fr') : '';
-const Bridge = registerPlugin<{ refresh(): Promise<void>; hasFirebase(): Promise<{ value: boolean }> }>('WidgetBridge');
+const Bridge = registerPlugin<{ refresh(): Promise<void>; hasFirebase(): Promise<{ value: boolean }>; theme(o: { light: boolean }): Promise<void>; askReview(): Promise<void> }>('WidgetBridge');
 const MAX_ZONES = 5;
 /** La carte ne suit la ville que si elle est en Algérie (sinon vue nationale). */
 const inDZ = (c?: { lat: number; lon: number }) => !!c && c.lat > 18.9 && c.lat < 37.3 && c.lon > -8.8 && c.lon < 12;
@@ -88,6 +90,9 @@ async function load() {
   cities = raw ? JSON.parse(raw) : []; // première ouverture : aucune ville imposée, carte de l'Algérie
   current = Number(await get('current')) || 0;
   const n = await get('notif_on');
+  const th = ((await get('theme')) ?? 'auto') as Theme, sz = ((await get('size')) ?? 'normal') as Size;
+  initTheme(th, sz, (light) => { if (Capacitor.getPlatform() === 'android') Bridge.theme({ light }).catch(() => {}); });
+  segOn('themes', 'th', th); segOn('sizes', 'sz', sz);
   notifOn = n ? n !== '0' : NATIVE;
   const l = (await get('lang')) as Lang | null;
   setLang(l ?? (navigator.language?.startsWith('ar') ? 'ar' : 'fr'));
@@ -518,13 +523,14 @@ let playing: number | undefined;
 
 function initMap() {
   if (map) { setTimeout(() => map!.invalidateSize(), 50); return; }
-  map = L.map('map', { zoomControl: false, minZoom: 3, maxZoom: 10 }).fitBounds(DZ_BOUNDS);
+  map = L.map('map', { zoomControl: false, zoomSnap: 0.5, minZoom: 3, maxZoom: 10 }).fitBounds(DZ_BOUNDS);
   map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>'); // sans drapeau
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri', maxZoom: 16 }).addTo(map);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
+  baseTiles('Base', { attribution: 'Esri' }).addTo(map);
+  baseTiles('Reference').addTo(map);
   overlay = L.layerGroup().addTo(map);
   const c = cities[current];
   if (c) map.setView([c.lat, c.lon], 7);
+  map.on('zoomend', () => { if (layer === 'week') drawWeek(); });
   loadMap();
 }
 
@@ -619,12 +625,14 @@ function drawLayer() {
   if (radar) { map.removeLayer(radar); radar = null; }
   clearRasters();
   const step = +($('hour') as HTMLInputElement).value;
-  $('timebar').hidden = layer === 'reports';
+  $('timebar').hidden = layer === 'reports' || layer === 'week';
+  $('mdays').hidden = layer !== 'week';
   $('mapnote').textContent = layer === 'radar' ? t('radar_note') : layer === 'sat' ? t('sat_note') : layer === 'rain' ? t('rain_note') : '';
   if (layer === 'radar') { drawRadar(step); return; }
   if (layer === 'waves') { drawWaves(step); youAreHere(); return; }
   if (layer === 'sat') { drawSat(); return; }
   if (layer === 'reports') { drawReports(); return; }
+  if (layer === 'week') { drawWeek(true); return; }
   if (!mapData) return;
   const f = step / 4, h = Math.round(f);
   timeLabel(step);
@@ -640,6 +648,21 @@ function drawLayer() {
     if (p.name) m.bindTooltip(p.name);
   }
   youAreHere();
+}
+
+// Couche « 7 jours » : maximum, minimum et temps de chaque ville pour le jour choisi
+let weekDay = 1;
+async function drawWeek(open = false) {
+  const w = await loadWeek(api);
+  if (!map || !overlay || layer !== 'week') return;
+  if (!w) { $('mapnote').textContent = t('offline_nodata'); return; }
+  const show = () => placeTags(map!, overlay!, tagsOf(w, weekDay, (c) => ico(c)));
+  if (open) {
+    dayChips($('mdays'), w, weekDay, null, (i) => { tick(); weekDay = i; show(); });
+    map.invalidateSize();
+    if (mapKey() === 'dz' && map.getZoom() > 6) map.fitBounds(DZ_BOUNDS, { animate: false });
+  }
+  show();
 }
 
 function timeLabel(step: number) {
@@ -746,7 +769,7 @@ async function refresh() {
     const h = +dzNow().slice(11, 13), dark = h < 7 || h >= 18; // pas de soleil la nuit sur l'accueil
     setSky(dark ? 'night' : 'clear'); setScene({ kind: dark ? 'night' : 'clear', intensity: 0, wind: 0, windDir: 270, cloud: 0, isNight: dark });
     welcomeAlerts(api);
-    if (tab === 'weather') showWelcome({ api, icon: (code) => icoAt({ code, time: dzNow() }), pick: (p) => { tick(); addCity(p); } });
+    if (tab === 'weather') showWelcome({ api, icon: (code) => icoAt({ code, time: dzNow() }), dayIcon: ico, pick: (p) => { tick(); addCity(p); } });
     return;
   }
   const key = `fc:${c.lat.toFixed(2)},${c.lon.toFixed(2)}`;
@@ -849,6 +872,10 @@ $('locktoggle').addEventListener('change', async (e) => {
   await set('lock_alert', (e.target as HTMLInputElement).checked ? '1' : '0');
   if (Capacitor.getPlatform() === 'android') Bridge.refresh().catch(() => {});
 });
+// Apparence
+const segOn = (id: string, k: string, v: string) => document.querySelectorAll<HTMLElement>(`#${id} button`).forEach((b) => b.classList.toggle('on', b.dataset[k] === v));
+$('themes').addEventListener('click', async (e) => { const v = (e.target as HTMLElement).closest<HTMLElement>('[data-th]')?.dataset.th as Theme; if (!v) return; tick(); setTheme(v); segOn('themes', 'th', v); await set('theme', v); });
+$('sizes').addEventListener('click', async (e) => { const v = (e.target as HTMLElement).closest<HTMLElement>('[data-sz]')?.dataset.sz as Size; if (!v) return; tick(); setSize(v); segOn('sizes', 'sz', v); await set('size', v); });
 $('fxtoggle').addEventListener('change', async (e) => {
   const on = (e.target as HTMLInputElement).checked;
   setFxEnabled(on); await set('fx_on', on ? '1' : '0');
@@ -1047,6 +1074,21 @@ const splashDone = new Promise<void>((done) => {
   setTimeout(endSplash, matchMedia('(prefers-reduced-motion: reduce)').matches ? 700 : 4500); // sécurité
 });
 
+/** Avis Google Play : après 4 jours d'utilisation, 25 s de lecture calme, et pas plus d'une demande tous les 4 mois. */
+async function reviewLater() {
+  if (Capacitor.getPlatform() !== 'android') return;
+  const today = new Date().toISOString().slice(0, 10), [n, lastDay] = ((await get('use_days')) ?? '0|').split('|');
+  const days = +n + (lastDay === today ? 0 : 1);
+  await set('use_days', `${days}|${today}`);
+  if (days < 4 || Date.now() - +((await get('review_at')) ?? 0) < 120 * 864e5) return;
+  setTimeout(async () => {
+    const calm = !document.hidden && !document.querySelector('dialog[open]') && !$('tab-weather').hidden && last && !last.official?.some((a) => a.level === 'rouge');
+    if (!calm) return; // une autre fois
+    await set('review_at', String(Date.now()));
+    Bridge.askReview().catch(() => {});
+  }, 25e3);
+}
+
 load().then(async () => {
   setFxEnabled((await get('fx_on')) !== '0');
   ($('fxtoggle') as HTMLInputElement).checked = (await get('fx_on')) !== '0';
@@ -1064,4 +1106,5 @@ load().then(async () => {
   await doPushSync(false);
   checkApkUpdate();
   sendPing();
+  reviewLater().catch(() => {});
 });

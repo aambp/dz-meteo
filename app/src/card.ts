@@ -39,9 +39,43 @@ function roundRect(x: CanvasRenderingContext2D, X: number, Y: number, W: number,
   x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r); x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath();
 }
 
+export const shareImage = (d: CardData, text: string) => send(draw(d), text);
+export const shareAlert = (d: AlertCard, text: string) => send(drawAlert(d), text);
+
+export interface AlertCard { level: 'jaune' | 'orange' | 'rouge'; badge: string; icon: string; title: string; when: string; places: string; desc: string; source: string; rtl: boolean }
+const LV = { jaune: ['#ffd84d', '#e0a800', '#1b1600'], orange: ['#ff9a3c', '#d9600a', '#1f0f00'], rouge: ['#f0524f', '#a3141b', '#ffffff'] } as const;
+
+/** Texte sur plusieurs lignes, coupé par « … » au-delà de `max` ; renvoie la hauteur utilisée. */
+function wrap(x: CanvasRenderingContext2D, s: string, X: number, Y: number, W: number, lh: number, max: number) {
+  const lines: string[] = []; let l = '';
+  for (const w of s.split(/\s+/)) { if (l && x.measureText(`${l} ${w}`).width > W) { lines.push(l); l = w; } else l = l ? `${l} ${w}` : w; }
+  if (l) lines.push(l);
+  if (lines.length > max) { lines.length = max; let e = lines[max - 1]; while (x.measureText(`${e}…`).width > W) e = e.slice(0, -1); lines[max - 1] = `${e}…`; }
+  lines.forEach((v, i) => x.fillText(v, X, Y + i * lh));
+  return lines.length * lh;
+}
+
+export function drawAlert(d: AlertCard): HTMLCanvasElement {
+  const S = 1080, M = 80, c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d')!, [a, b, ink] = LV[d.level], F = 'system-ui, "Noto Sans Arabic", sans-serif', E = '"Apple Color Emoji","Noto Color Emoji",sans-serif';
+  const g = x.createLinearGradient(0, 0, S, 470); g.addColorStop(0, a); g.addColorStop(1, b);
+  x.fillStyle = '#0f1a33'; x.fillRect(0, 0, S, S); x.fillStyle = g; x.fillRect(0, 0, S, 470);
+  x.direction = d.rtl ? 'rtl' : 'ltr'; x.textAlign = 'start';
+  const L = d.rtl ? S - M : M;
+  x.fillStyle = ink; x.font = `700 40px ${F}`; x.fillText(d.badge, L, 120);
+  x.font = `150px ${E}`; x.textAlign = 'center'; x.fillText(d.icon, d.rtl ? M + 85 : S - M - 85, 210); x.textAlign = 'start';
+  x.font = `800 86px ${F}`; wrap(x, d.title, L, 300, S - 2 * M, 94, 2);
+  x.fillStyle = '#ffffff'; x.font = `600 44px ${F}`; let y = 550; y += wrap(x, `🕒 ${d.when}`, L, y, S - 2 * M, 56, 2) + 18;
+  y += wrap(x, `📍 ${d.places}`, L, y, S - 2 * M, 56, 3) + 18;
+  x.fillStyle = '#cfdcf7'; x.font = `38px ${F}`; if (d.desc) wrap(x, d.desc, L, y, S - 2 * M, 50, Math.max(1, Math.floor((930 - y) / 50)));
+  x.fillStyle = '#ffffff1f'; x.fillRect(M, 955, S - 2 * M, 2);
+  x.fillStyle = '#9db0d6'; x.font = `32px ${F}`; x.textAlign = 'center'; x.fillText(d.source, S / 2, 1000);
+  x.direction = 'ltr'; x.fillStyle = '#fff'; x.font = `700 36px ${F}`; x.fillText('DZ Météo · meteo.amn-conseil.fr', S / 2, 1048);
+  return c;
+}
+
 /** Partage l'image ; renvoie false si le partage de fichier n'est pas possible (repli sur le texte). */
-export async function shareImage(d: CardData, text: string): Promise<boolean> {
-  const c = draw(d);
+async function send(c: HTMLCanvasElement, text: string): Promise<boolean> {
   if (Capacitor.isNativePlatform()) {
     const data = c.toDataURL('image/png').split(',')[1];
     const f = await Filesystem.writeFile({ path: 'dz-meteo.png', data, directory: Directory.Cache });

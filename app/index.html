@@ -41,8 +41,9 @@
   <!-- Onglet Météo -->
   <main id="tab-weather" class="tab">
     <section id="welcome">
-      <h2 class="wtitle" data-i18n="w_title">La météo en Algérie maintenant</h2>
+      <h2 class="wtitle" data-i18n="w_title">La météo en Algérie</h2>
       <button id="walert" hidden></button>
+      <div class="days7" id="wdays"></div>
       <div id="wmap"></div>
       <p class="muted small wtip" data-i18n="w_tip">Touchez une ville, ou choisissez la vôtre :</p>
       <button id="w-geo" class="wide"></button>
@@ -75,12 +76,14 @@
     <div class="maptools">
       <div class="seg" id="layers">
         <button data-layer="rain" class="on" data-i18n="layer_rain">Radar pluie</button>
+        <button data-layer="week" data-i18n="layer_week">📅 7 jours</button>
         <button data-layer="temp" data-i18n="layer_temp">Températures</button>
         <button data-layer="waves" data-i18n="layer_waves">Vagues</button>
         <button data-layer="radar" data-i18n="layer_radar">Radar</button>
         <button data-layer="reports" data-i18n="layer_reports">Signalements</button>
       </div>
     </div>
+    <div class="days7 pad" id="mdays" hidden></div>
     <div id="map"></div>
     <div class="timebar" id="timebar">
       <button id="play" class="icon-btn ghost" aria-label="lecture">▶</button>
@@ -108,6 +111,10 @@
     <section class="card"><h2 data-i18n="sun_title">Soleil et prières</h2><div id="sun"></div><p class="muted small" data-i18n="prayer_note"></p></section>
     <section class="card"><h2 data-i18n="passes_title">Routes de montagne</h2><div id="passes"></div></section>
     <section class="card"><h2 data-i18n="reliability">Quel modèle est le plus juste ici ?</h2><div id="scores"></div></section>
+    <section class="card"><h2 data-i18n="look">Apparence</h2>
+      <div class="seg" id="themes"><button data-th="auto" data-i18n="th_auto">Automatique</button><button data-th="light" data-i18n="th_light">☀️ Clair</button><button data-th="dark" data-i18n="th_dark">🌙 Sombre</button></div>
+      <h3 class="small muted" data-i18n="txt_size">Taille du texte</h3>
+      <div class="seg" id="sizes"><button data-sz="normal" data-i18n="sz_n">Normal</button><button data-sz="big" data-i18n="sz_b">Grand</button></div></section>
     <section class="card"><label class="zone"><input type="checkbox" id="fxtoggle" checked /> <span data-i18n="fx">Animations météo</span></label><p class="muted small" data-i18n="fx_note"></p>
       <div id="lockrow" hidden><label class="zone"><input type="checkbox" id="locktoggle" checked /> <span data-i18n="lock">Vigilance sur l'écran verrouillé</span></label><p class="muted small" data-i18n="lock_note"></p></div></section>
     <section class="card"><h2 data-i18n="lang">Langue</h2>

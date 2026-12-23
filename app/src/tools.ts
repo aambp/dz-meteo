@@ -122,15 +122,23 @@ async function askQ(again?: string) {
   const q = again ?? inp.value.trim();
   if (q.length < 3) return;
   if (!again) inp.value = '';
-  if (!c) return askPlace(q);
+  if (!c && !again && q.split(/\s+/).length < 3) return askPlace(q); // juste un nom de ville
   document.getElementById('ask-sugg')!.innerHTML = '';
   out.insertAdjacentHTML('beforeend', `${again ? '' : `<div class="bub me">${esc(q)}</div>`}<div class="bub bot wait"><i></i><i></i><i></i></div>`);
   const w = out.lastElementChild as HTMLElement, dlg = document.getElementById('askdlg')!;
   dlg.classList.add('think'); // Izem réfléchit : la crinière tourne, les yeux bougent
   out.scrollTop = out.scrollHeight;
   try {
-    const r = await ctx.api<{ answer: string }>('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, lat: c.lat, lon: c.lon, lang: getLang(), place: c.name }) });
-    w.classList.remove('wait'); w.textContent = r.answer;
+    const r = await ctx.api<{ answer?: string; need?: string; place?: { name: string; lat: number; lon: number } }>('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, lat: c?.lat, lon: c?.lon, lang: getLang(), place: c?.name }) });
+    if (r.need) { w.previousElementSibling?.remove(); w.remove(); dlg.classList.remove('think'); return askPlace(q); } // ni ville choisie, ni lieu dans la question
+    w.classList.remove('wait'); w.textContent = r.answer ?? '';
+    // Réponse pour un autre lieu que celui affiché : on le montre, un toucher l'ouvre
+    const p = r.place;
+    if (p?.name && p.name !== c?.name) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'askpl'; b.textContent = `📍 ${p.name} ›`;
+      b.onclick = () => { (document.getElementById('askdlg') as HTMLDialogElement).close(); ctx.pick(p); };
+      w.prepend(b);
+    }
   } catch (e) { w.classList.remove('wait'); w.classList.add('err'); w.textContent = String((e as Error).message); }
   dlg.classList.remove('think');
   out.scrollTop = out.scrollHeight;

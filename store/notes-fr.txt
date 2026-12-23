@@ -1,3 +1,4 @@
-• Moins de notifications : seules les vigilances officielles orange et rouges sont envoyées par défaut
-• Nouvel écran « Mes notifications » (cloche) : choisissez les phénomènes, les lieux et le résumé quotidien
-• Izem, l'assistant météo, est là dès la première ouverture
+• Mode clair, sombre ou automatique, et texte plus grand (onglet Plus)
+• Izem répond sur n'importe quel lieu : « Je peux monter à Tikjda samedi ? »
+• Carte de l'Algérie sur 7 jours : choisissez le jour, toutes les villes suivent
+• Partagez une vigilance en image sur WhatsApp ou Facebook

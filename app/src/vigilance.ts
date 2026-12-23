@@ -1,4 +1,6 @@
+import { shareAlert } from './card';
 // Vigilance par wilaya : alertes officielles de Météo Algérie, ou niveau maximal sur 72 h calculé par DZ Météo (7 modèles).
+import { baseTiles } from './theme';
 import L from 'leaflet';
 import { t, getLang, dayLabel } from './i18n';
 import { share } from './ux';
@@ -63,7 +65,7 @@ async function paint(level: (code: string) => keyof typeof COLORS, popup: (code:
   if (!shapes) shapes = await fetch('/wilayas.geojson').then((r) => r.json()).catch(() => null);
   if (!vmap) {
     vmap = L.map('vmap', { zoomControl: false, attributionControl: false, minZoom: 4, maxZoom: 9 }).setView([28.5, 2.6], 4.6);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(vmap);
+    baseTiles().addTo(vmap);
   } else setTimeout(() => vmap!.invalidateSize(), 50);
   geo?.remove(); polys?.remove();
   if (shapes) geo = L.geoJSON(shapes, {
@@ -191,6 +193,9 @@ export function openOfficial(a: OnmAlert & { all?: OnmAlert[] }) {
     if (x === d || x.closest('[data-x]')) { d.close(); return; }
     if (x.closest('[data-share]')) {
       const txt = `${officialTitle(a)} · ${t('vigilance')} ${t(('lvl_' + a.level) as any)}\n${officialWhen(a)}\n📍 ${all.map(oname).join(', ')}\n${l3(a.instr)}\n${t('o_by')}`;
+      const card = { level: a.level, badge: `${t('vigilance')} ${t(('lvl_' + a.level) as any)}`.toUpperCase(), icon: ICON[a.type] ?? '⚠️', title: officialTitle(a).replace(/^\S+\s/, ''), when: `${when(a.start)} → ${when(a.end)}`, places: all.map(oname).sort().join(', '), desc: l3(a.desc), source: `${t('o_by')} (ONM)`, rtl: getLang() === 'ar' };
+      const done = await shareAlert(card as any, `${txt}\nhttps://meteo.amn-conseil.fr`).catch((e) => /cancel|abort/i.test(`${e?.name} ${e?.message}`)); // fermé par la personne : ne rien proposer d'autre
+      if (done) return;
       if ((await share('DZ Météo', txt, 'https://meteo.amn-conseil.fr')) === 'copied') (x.closest('[data-share]') as HTMLElement).textContent = t('copied');
     }
   };

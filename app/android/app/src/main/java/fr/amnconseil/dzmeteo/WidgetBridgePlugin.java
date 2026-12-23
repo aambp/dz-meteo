@@ -27,6 +27,24 @@ public class WidgetBridgePlugin extends Plugin {
         call.resolve();
     }
 
+    /** Thème choisi dans l'appli : couleur des barres du téléphone, gardée pour le prochain lancement. */
+    @PluginMethod
+    public void theme(PluginCall call) {
+        boolean light = Boolean.TRUE.equals(call.getBoolean("light", false));
+        getContext().getSharedPreferences("dzm_look", android.content.Context.MODE_PRIVATE).edit().putBoolean("light", light).apply();
+        getActivity().runOnUiThread(() -> { ((MainActivity) getActivity()).bars(light); call.resolve(); });
+    }
+
+    /** Fenêtre d'avis de Google Play, sans quitter l'appli (Google décide de l'afficher ou non). */
+    @PluginMethod
+    public void askReview(PluginCall call) {
+        com.google.android.play.core.review.ReviewManager m = com.google.android.play.core.review.ReviewManagerFactory.create(getContext());
+        m.requestReviewFlow().addOnCompleteListener(r -> {
+            if (r.isSuccessful() && getActivity() != null) m.launchReviewFlow(getActivity(), r.getResult());
+            call.resolve();
+        });
+    }
+
     /** Vrai si google-services.json était présent à la compilation (sinon FCM ferait planter l'appli). */
     @PluginMethod
     public void hasFirebase(PluginCall call) {

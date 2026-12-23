@@ -1,6 +1,8 @@
 // Accueil sans lieu (première ouverture, position refusée) : carte de toute l'Algérie avec les températures du moment.
 import L from 'leaflet';
 import { t } from './i18n';
+import { baseTiles } from './theme';
+import { dayChips, loadWeek, placeTags, tagsOf, type Tag } from './week';
 
 export type Place = { name: string; lat: number; lon: number };
 type Pt = { name?: string; lat: number; lon: number; t: number[]; c: number[] };
@@ -9,18 +11,20 @@ let marks: L.LayerGroup | null = null;
 let points: Pt[] = [];
 let now = 0;
 let loadedAt = 0;
+let week: Awaited<ReturnType<typeof loadWeek>> = null, day = -1; // -1 : maintenant
 
-export async function showWelcome(o: { api: <T>(p: string) => Promise<T>; icon: (code: number) => string; pick: (p: Place) => void }) {
+export async function showWelcome(o: { api: <T>(p: string) => Promise<T>; icon: (code: number) => string; dayIcon: (code: number) => string; pick: (p: Place) => void }) {
   if (!map) {
     // Vue fixe : le doigt fait défiler la page, pas la carte
     map = L.map('wmap', { zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, zoomSnap: 0 });
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
+    baseTiles().addTo(map);
     marks = L.layerGroup().addTo(map);
     fetch('/wilayas.geojson').then((r) => r.json())
       .then((g) => L.geoJSON(g, { interactive: false, style: { color: '#6fd3cc', weight: 0.7, opacity: 0.55, fillColor: '#2aa39c', fillOpacity: 0.14 } }).addTo(map!)).catch(() => {});
     window.addEventListener('resize', () => { if (document.body.classList.contains('nocity')) fit(o); });
   }
   fit(o);
+  loadWeek(o.api).then((w) => { week = w; if (w) dayChips(document.getElementById('wdays')!, w, day, t('hour_now'), (i) => { day = i; draw(o); }); });
   if (Date.now() - loadedAt < 30 * 60e3) return;
   const d = await o.api<{ now: number; points: Pt[] }>('/api/map').catch(() => null);
   if (!d) return;
@@ -34,23 +38,11 @@ function fit(o: Parameters<typeof showWelcome>[0]) {
   draw(o);
 }
 
-/** Villes dans l'ordre d'importance ; celles qui se chevaucheraient à l'écran sont laissées de côté. */
 function draw(o: Parameters<typeof showWelcome>[0]) {
-  marks!.clearLayers();
-  const placed: L.Point[] = [];
-  for (const p of points) {
-    if (!p.name || p.t[now] === undefined) continue;
-    const xy = map!.latLngToContainerPoint([p.lat, p.lon]);
-    if (placed.some((q) => Math.abs(q.x - xy.x) < 58 && Math.abs(q.y - xy.y) < 40)) continue;
-    placed.push(xy);
-    const el = document.createElement('div');
-    el.className = 'wcity';
-    const b = document.createElement('b'); b.textContent = `${o.icon(p.c[now])} ${p.t[now]}°`;
-    const s = document.createElement('span'); s.textContent = p.name;
-    el.append(b, s);
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: el, iconSize: [58, 36], iconAnchor: [29, 18] }), title: p.name })
-      .on('click', () => o.pick({ name: p.name!, lat: p.lat, lon: p.lon })).addTo(marks!);
-  }
+  const w = day >= 0 ? week : null;
+  const tags: Tag[] = w ? tagsOf(w, day, o.dayIcon)
+    : points.filter((p) => p.name && p.t[now] !== undefined).map((p) => ({ name: p.name!, lat: p.lat, lon: p.lon, big: `${o.icon(p.c[now])} ${p.t[now]}°` }));
+  placeTags(map!, marks!, tags, ({ name, lat, lon }) => o.pick({ name, lat, lon }));
 }
 
 /** Bandeau : nombre de wilayas en alerte officielle. */

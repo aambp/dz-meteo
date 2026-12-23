@@ -28,16 +28,16 @@ public class MainActivity extends BridgeActivity {
         AlertWorker.schedule(this);
         update = new StoreUpdate(this);
         fitKeyboard();
-        darkBars();
+        bars(getSharedPreferences("dzm_look", MODE_PRIVATE).getBoolean("light", false));
         if (getBridge() != null) getBridge().getWebView().getSettings().setSupportZoom(false);
     }
 
-    /** Barres du haut et du bas aux couleurs de l'appli, avec l'heure et les icônes en clair (fond blanc sinon en thème clair). */
-    private void darkBars() {
-        getWindow().setBackgroundDrawable(new ColorDrawable(0xFF0F1A33));
+    /** Barres du haut et du bas aux couleurs de l'appli, heure et icônes lisibles dans les deux thèmes. */
+    void bars(boolean light) {
+        getWindow().setBackgroundDrawable(new ColorDrawable(light ? 0xFFEEF3FB : 0xFF0F1A33));
         WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        c.setAppearanceLightStatusBars(false);
-        if (Build.VERSION.SDK_INT >= 35) c.setAppearanceLightNavigationBars(false);
+        c.setAppearanceLightStatusBars(light);
+        if (Build.VERSION.SDK_INT >= 35) c.setAppearanceLightNavigationBars(light);
     }
 
     /** Android 15+ (bord à bord) : Capacitor ignore le clavier dans ses marges, qui recouvrait alors la page. */

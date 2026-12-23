@@ -215,3 +215,13 @@ export async function listReports(env: Env, hours = 3) {
   const { results } = await env.DB.prepare('SELECT kind, lat, lon, note, ts FROM report WHERE ts > ? ORDER BY ts DESC LIMIT 500').bind(since).all();
   return { results };
 }
+
+/** Carte sur 7 jours : maximum, minimum, temps dominant et risque de pluie des grandes villes (un seul appel, gardé 6 h). */
+export async function weekData() {
+  const u = `${OM}?latitude=${CITIES.map((c) => c[1]).join(',')}&longitude=${CITIES.map((c) => c[2]).join(',')}&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max&forecast_days=7&timezone=${TZ}`;
+  const arr = await getJson<any[]>(u, 6 * 3600);
+  return {
+    days: arr[0].daily.time as string[],
+    points: CITIES.map(([name, lat, lon], i) => ({ name, lat, lon, d: (arr[i].daily.time as string[]).map((_, k) => ({ lo: Math.round(arr[i].daily.temperature_2m_min[k]), hi: Math.round(arr[i].daily.temperature_2m_max[k]), c: arr[i].daily.weather_code[k], p: arr[i].daily.precipitation_probability_max[k] ?? null })) })),
+  };
+}

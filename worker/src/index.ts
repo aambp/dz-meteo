@@ -10,8 +10,9 @@ export interface Env {
 }
 
 import { register, unregister, runAlerts, vapid, runSummaries, alertTitle, opened } from './push';
+import { findPlace } from './where';
 import { agri, fireRisk, health, route, climate, ask, summaryText } from './extras';
-import { nowcastAndSun, airQuality, passes, reportPass, mapData, scoresNear, addReport, listReports } from './features';
+import { nowcastAndSun, airQuality, passes, reportPass, mapData, weekData, CITIES, PASSES, scoresNear, addReport, listReports } from './features';
 import { WILAYAS } from './wilayas';
 import { publishApk } from './publish';
 import { ping, stats, checkAdmin, logCron } from './admin';
@@ -357,16 +358,26 @@ export default {
         if (from.length !== 2 || to.length !== 2 || [...from, ...to].some((x) => !Number.isFinite(x))) return json({ error: 'from/to requis' }, 400, 0);
         return json(await route(from, to), 200, 900);
       }
+      if (url.pathname === '/api/week') return json(await weekData(), 200, 3600);
       if (url.pathname === '/api/ask' && req.method === 'POST') {
-        const b = await req.json<{ q: string; lat: number; lon: number; lang?: string; place?: string }>();
+        const b = await req.json<{ q: string; lat?: number; lon?: number; lang?: string; place?: string }>();
         if (!b.q || b.q.length < 3) return json({ error: 'question vide' }, 400, 0);
         // limite : 20 questions par heure et par adresse IP
         const ip = req.headers.get('cf-connecting-ip') ?? 'x', hourKey = new Request(`${url.origin}/_rl/ask/${ip}/${Math.floor(Date.now() / 3600e3)}`);
         const prev = await caches.default.match(hourKey); const n = prev ? Number(await prev.text()) : 0;
         if (n >= 20) return json({ error: 'trop de questions, réessayez dans une heure' }, 429, 0);
+        // Lieu cité dans la question (« à Tikjda »), sinon celui affiché dans l'appli
+        const known = [...LOCAL_PLACES.flatMap((p) => p.alias.map((a) => ({ name: a, as: p.name, lat: p.lat, lon: p.lon }))), ...PASSES.map((p) => ({ ...p, as: p.name })), ...CITIES.map(([name, lat, lon]) => ({ name, as: name, lat, lon }))];
+        const said = await findPlace(b.q.slice(0, 300), known, async (name) => {
+          const g = await getJson<{ results?: { name: string; latitude: number; longitude: number }[] }>(`${GEO}?name=${encodeURIComponent(name)}&count=10&language=${/[\u0621-\u064a]/.test(name) ? 'ar' : 'fr'}&countryCode=DZ`, 86400);
+          return (g.results ?? []).map((r) => ({ name: r.name, lat: r.latitude, lon: r.longitude }));
+        });
+        const spot = said ? { name: known.find((k) => k.name === said.name)?.as ?? said.name, lat: said.lat, lon: said.lon }
+          : Number.isFinite(b.lat) && Number.isFinite(b.lon) ? { name: b.place ?? '', lat: b.lat!, lon: b.lon! } : null;
+        if (!spot) return json({ need: 'place' }, 200, 0); // aucune ville choisie ni citée : l'appli la demande
         ctx.waitUntil(caches.default.put(hourKey, new Response(String(n + 1), { headers: { 'Cache-Control': 'max-age=3600' } })));
-        const f = await forecast(env, b.lat, b.lon);
-        return json(await ask(env, b.q, b.lang ?? 'fr', f, b.place ?? ''), 200, 0);
+        const f = await forecast(env, spot.lat, spot.lon);
+        return json({ ...(await ask(env, b.q, b.lang ?? 'fr', f, spot.name)), place: spot }, 200, 0);
       }
       if (url.pathname === '/api/beaches') {
         const la = url.searchParams.get('lat'), lo = url.searchParams.get('lon');
