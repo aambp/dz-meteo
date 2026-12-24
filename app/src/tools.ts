@@ -255,22 +255,22 @@ function climateHtml(c: any) {
     <p class="muted small">${t('clim_note')}</p>`;
 }
 
-/** À l'ouverture, Izem se présente dans une bulle qui s'écrit : langue de l'appli, puis arabe (ou français si l'appli est en arabe). */
+/** À l'ouverture, Izem se présente dans une bulle qui s'écrit : français, kabyle et arabe, en commençant par la langue de l'appli. */
 export async function izemSays() {
   const el = document.getElementById('iz-say')!, wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const fr = 'Azul, je suis Izem 👋', ar = 'أزول، أنا إيزم 👋', kab = 'Azul, nekk d Izem 👋', l = getLang();
+  const fr = 'Azul, je suis Izem 👋', ar = 'أزول، أنا إيزم 👋', kab = 'Azul, nekki d Izem 👋', l = getLang();
   const off = () => el.hidden || !!document.querySelector('dialog[open]');
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (document.querySelector('dialog[open]')) return;
   el.onclick = () => { el.hidden = true; openAsk(); };
   document.getElementById('ask-fab')!.addEventListener('click', () => { el.hidden = true; }, { once: true });
   el.textContent = ''; el.hidden = false;
-  for (const line of l === 'ar' ? [ar, fr] : [l === 'kab' ? kab : fr, ar]) {
+  for (const line of l === 'ar' ? [ar, kab, fr] : l === 'kab' ? [kab, fr, ar] : [fr, kab, ar]) {
     el.dir = line === ar ? 'rtl' : 'ltr';
     el.setAttribute('aria-label', line);
     const chars = [...line];
     for (let i = still ? chars.length : 1; i <= chars.length; i++) { if (off()) { el.hidden = true; return; } el.textContent = chars.slice(0, i).join(''); await wait(55); }
-    await wait(2600);
+    await wait(2000);
     if (off()) { el.hidden = true; return; }
   }
   el.classList.add('out'); await wait(350); el.hidden = true; el.classList.remove('out');
