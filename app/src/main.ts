@@ -13,7 +13,7 @@ import { baseTiles, initTheme, setTheme, setSize, type Theme, type Size } from '
 import { showWelcome, welcomeAlerts } from './welcome';
 import { renderVigilance, officialTitle, officialWhen, openOfficial, isLive, mergeLocal, type OnmAlert } from './vigilance';
 import { renderSea, toggleBeach, waveRGBA } from './sea';
-import { initTools, toolsCityChanged, summaryPrefs } from './tools';
+import { initTools, toolsCityChanged, summaryPrefs, izemSays } from './tools';
 import { shareImage } from './card';
 import { dayChips, loadWeek, placeTags, tagsOf } from './week';
 import { App } from '@capacitor/app';
@@ -1090,6 +1090,7 @@ async function reviewLater() {
 }
 
 load().then(async () => {
+  splashDone.then(() => setTimeout(izemSays, 900));
   setFxEnabled((await get('fx_on')) !== '0');
   ($('fxtoggle') as HTMLInputElement).checked = (await get('fx_on')) !== '0';
   ($('locktoggle') as HTMLInputElement).checked = (await get('lock_alert')) !== '0';
